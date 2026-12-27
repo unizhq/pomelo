@@ -9,12 +9,12 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  GET_GRIEVANCES_LIST,
   DELETE_GRIEVANCE,
   DELETE_ALL_GRIEVANCES,
   RESOLVE_GRIEVANCE,
 } from "../../../api/endpoints";
 import { apiClient } from "../../../api/apiClient";
+import { fetchAllGrievances } from "../../../api/grievances";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -68,15 +68,7 @@ export default function GrievanceList({
   const fetchGrievances = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiClient<Grievance[]>(GET_GRIEVANCES_LIST, {
-        method: "GET",
-      });
-
-      if (Array.isArray(data)) {
-        setGrievances(data);
-      } else {
-        setGrievances([]);
-      }
+      setGrievances(await fetchAllGrievances<Grievance>());
     } catch (error) {
       console.error("Error fetching grievances:", error);
       toast.error("Failed to load grievances.");
