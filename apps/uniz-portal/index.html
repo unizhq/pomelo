@@ -75,8 +75,10 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.625rem;
-        background: #ffffff;
+        overflow: hidden;
+        background: #0b1b3a;
+        color: #ffffff;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         transition:
           opacity 0.4s ease,
           visibility 0.4s ease;
@@ -88,77 +90,89 @@
         pointer-events: none;
       }
 
-      #pwa-splash .pwa-splash-wordmark {
-        display: block;
-        height: clamp(52px, 14vw, 64px);
-        width: auto;
-        margin: 0 0 0.25rem;
-      }
-
-      #pwa-splash .pwa-splash-tagline {
+      #pwa-splash .pwa-splash-lockup {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.125rem;
-        margin: 0;
-        padding: 0 1.25rem;
-        max-width: 20rem;
+        padding: 0 1.5rem;
         text-align: center;
+        /* sits above true centre so the skyline does not crowd it */
+        margin-bottom: 14vh;
       }
 
-      #pwa-splash .pwa-splash-tagline-line {
+      #pwa-splash .pwa-splash-wordmark {
+        display: block;
+        width: min(52vw, 200px);
+        height: auto;
+      }
+
+      #pwa-splash .pwa-splash-tagline {
+        margin: 0.75rem 0 0;
+        max-width: 18rem;
         font-family: Georgia, "Times New Roman", serif;
-        font-size: clamp(1.125rem, 4.8vw, 1.5rem);
-        line-height: 1.25;
-        color: #27272a;
-        margin: 0;
+        font-size: clamp(1.0625rem, 4.6vw, 1.25rem);
+        line-height: 1.45;
+        color: #8fa8dc;
       }
 
-      #pwa-splash .pwa-splash-tagline-line--muted {
-        color: #71717a;
-      }
-
-      #pwa-splash .pwa-splash-sub {
-        font-family:
-          system-ui,
-          -apple-system,
-          "Segoe UI",
-          Roboto,
-          sans-serif;
-        font-size: 0.75rem;
-        font-weight: 500;
-        letter-spacing: 0.01em;
-        color: #71717a;
-        margin: 0;
+      #pwa-splash .pwa-splash-tagline span {
+        display: block;
       }
 
       #pwa-splash .pwa-splash-bar {
-        position: absolute;
-        bottom: max(2.75rem, env(safe-area-inset-bottom, 0px));
-        left: 50%;
-        transform: translateX(-50%);
-        width: 2.75rem;
-        height: 2px;
+        margin-top: 1.75rem;
+        width: 7rem;
+        height: 3px;
         border-radius: 999px;
-        background: #e4e4e7;
+        background: #1b3366;
         overflow: hidden;
       }
 
       #pwa-splash .pwa-splash-bar span {
         display: block;
         height: 100%;
-        width: 45%;
+        width: 40%;
         border-radius: inherit;
-        background: #27272a;
-        animation: pwa-splash-slide 1.15s ease-in-out infinite;
+        background: #ffffff;
+        animation: pwa-splash-slide 1.1s ease-in-out infinite;
+      }
+
+      #pwa-splash .pwa-splash-skyline {
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        width: min(100%, 640px);
+        height: auto;
+        transform: translateX(-50%);
+        color: #12264d;
+      }
+
+      #pwa-splash .pwa-splash-arches {
+        fill: #0b1b3a;
+      }
+
+      #pwa-splash .pwa-splash-sub {
+        position: absolute;
+        bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));
+        margin: 0;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: #8fa8dc;
       }
 
       @keyframes pwa-splash-slide {
         0% {
-          transform: translateX(-120%);
+          transform: translateX(-100%);
         }
         100% {
-          transform: translateX(320%);
+          transform: translateX(250%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #pwa-splash .pwa-splash-bar span {
+          animation: none;
+          width: 100%;
         }
       }
 
@@ -221,21 +235,16 @@
 
   <body>
     <div id="pwa-splash" role="status" aria-label="Loading uniZ">
-      <img
-        class="pwa-splash-wordmark"
-        src="/brand/m1-wordmark-navy.svg"
-        alt=""
-        width="128"
-        height="64"
-      />
-      <p class="pwa-splash-tagline">
-        <span class="pwa-splash-tagline-line">__UNIZ_TAGLINE_LINE1__</span>
-        <span class="pwa-splash-tagline-line pwa-splash-tagline-line--muted"
-          >__UNIZ_TAGLINE_LINE2__</span
-        >
-      </p>
+      <div class="pwa-splash-lockup">
+        <svg class="pwa-splash-wordmark" aria-hidden="true" focusable="false" viewBox="0 0 352.87 176.14" fill="none"><g transform="translate(12.000,33.760) scale(0.091429)"><g fill="currentColor"><path d="M80 1030V400H324V966Q324 1025 353 1073.5Q382 1122 430.5 1150.5Q479 1179 537 1179Q597 1179 645 1150.5Q693 1122 722 1073.5Q751 1025 751 966V400H995L996 1400H752L751 1309Q699 1363 628 1394.5Q557 1426 476 1426Q367 1426 277 1372.5Q187 1319 133.5 1229.5Q80 1140 80 1030Z" transform="translate(-80.00 0)"/><path d="M1036 768V1400H792V832Q792 773 763 724.5Q734 676 685.5 647.5Q637 619 578 619Q519 619 470.5 647.5Q422 676 393.5 724.5Q365 773 365 832V1400H121L120 400H364L365 489Q416 435 487 403.5Q558 372 640 372Q749 372 839 425.5Q929 479 982.5 568.5Q1036 658 1036 768Z" transform="translate(906.00 0)"/><path d="M120 400H364V1400H120Z" transform="translate(1954.00 0)"/><path d="M2082.00 0.00H2310.00A16.00 16.00 0 0 1 2326.00 16.00V204.00A16.00 16.00 0 0 1 2310.00 220.00H2082.00A16.00 16.00 0 0 1 2066.00 204.00V16.00A16.00 16.00 0 0 1 2082.00 0.00Z"/><path d="M0 1400.00V1156.00L612.29 244.00H0V0H1070.00L293.89 1156.00H1070.00V1400.00Z" transform="translate(2434.00 0)"/><path d="M3522.00 -238.00A75.00 75.00 0 1 1 3522.00 -88.00A75.00 75.00 0 1 1 3522.00 -238.00Z"/></g></g></svg>
+        <p class="pwa-splash-tagline">
+          <span>__UNIZ_TAGLINE_LINE1__</span>
+          <span>__UNIZ_TAGLINE_LINE2__</span>
+        </p>
+        <div class="pwa-splash-bar" aria-hidden="true"><span></span></div>
+      </div>
+      <svg class="pwa-splash-skyline" viewBox="0 0 390 148" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 96h390v52H0ZM16 74h358v24H16ZM150 56h90v20h-90ZM176 58V39.0C176 26.65 186.45 22 195.0 20C203.55 22 214 26.65 214 39.0V58ZM194.0 11h2v10h-2ZM40 76V61.0C40 53.85 46.05 52 51.0 50C55.95 52 62 53.85 62 61.0V76ZM50.0 41h2v10h-2ZM88 76V61.0C88 53.85 94.05 52 99.0 50C103.95 52 110 53.85 110 61.0V76ZM98.0 41h2v10h-2ZM128 76V61.0C128 53.85 134.05 52 139.0 50C143.95 52 150 53.85 150 61.0V76ZM138.0 41h2v10h-2ZM240 76V61.0C240 53.85 246.05 52 251.0 50C255.95 52 262 53.85 262 61.0V76ZM250.0 41h2v10h-2ZM280 76V61.0C280 53.85 286.05 52 291.0 50C295.95 52 302 53.85 302 61.0V76ZM290.0 41h2v10h-2ZM328 76V61.0C328 53.85 334.05 52 339.0 50C343.95 52 350 53.85 350 61.0V76ZM338.0 41h2v10h-2Z"/><path class="pwa-splash-arches" d="M26 96v-9a5 5 0 0 1 10 0v9ZM46 96v-9a5 5 0 0 1 10 0v9ZM66 96v-9a5 5 0 0 1 10 0v9ZM86 96v-9a5 5 0 0 1 10 0v9ZM106 96v-9a5 5 0 0 1 10 0v9ZM126 96v-9a5 5 0 0 1 10 0v9ZM146 96v-9a5 5 0 0 1 10 0v9ZM166 96v-9a5 5 0 0 1 10 0v9ZM186 96v-9a5 5 0 0 1 10 0v9ZM206 96v-9a5 5 0 0 1 10 0v9ZM226 96v-9a5 5 0 0 1 10 0v9ZM246 96v-9a5 5 0 0 1 10 0v9ZM266 96v-9a5 5 0 0 1 10 0v9ZM286 96v-9a5 5 0 0 1 10 0v9ZM306 96v-9a5 5 0 0 1 10 0v9ZM326 96v-9a5 5 0 0 1 10 0v9ZM346 96v-9a5 5 0 0 1 10 0v9Z"/></svg>
       <p class="pwa-splash-sub">__UNIZ_CAMPUS_LABEL__</p>
-      <div class="pwa-splash-bar" aria-hidden="true"><span></span></div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

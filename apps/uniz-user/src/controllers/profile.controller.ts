@@ -191,6 +191,7 @@ const mapStudentProfile = (profile: any) => ({
   mother_email: profile.motherEmail,
   father_address: profile.fatherAddress,
   mother_address: profile.motherAddress,
+  address: profile.address,
   batch: profile.batch,
   profile_url: profile.profileUrl,
   created_at: profile.createdAt,
@@ -536,6 +537,7 @@ export const internalInvalidateStudentCache = async (
 const STUDENT_SELF_UPDATE_FIELDS = [
   "email",
   "phone",
+  "address",
   "fatherName",
   "motherName",
   "fatherOccupation",
@@ -635,6 +637,7 @@ const STUDENT_PROFILE_UPDATE_FIELDS = [
   "email",
   "gender",
   "phone",
+  "address",
   "fatherName",
   "motherName",
   "fatherOccupation",
