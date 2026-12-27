@@ -24,6 +24,7 @@ model StudentProfile {
   motherEmail          String    @default("")
   fatherAddress        String    @default("")
   motherAddress        String    @default("")
+  address              String    @default("")
   bloodGroup           String    @default("")
   dateOfBirth          DateTime?
   profileUrl           String    @default("")

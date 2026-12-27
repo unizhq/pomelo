@@ -94,7 +94,8 @@ export function Header() {
             </button>
           </div>
         </div>
-        <nav aria-label="Primary" className="mx-auto hidden w-full max-w-[1232px] flex-wrap items-center gap-x-1 border-t border-navy-800 px-5 min-[1100px]:flex min-[821px]:px-8">
+        <div className="hidden border-t border-navy-800 min-[1100px]:block">
+        <nav aria-label="Primary" className="mx-auto flex w-full max-w-[1232px] flex-wrap items-center gap-x-1 px-5 min-[821px]:px-8">
             {PRIMARY_NAV.map((item) => {
               if (!item.children) {
                 return (
@@ -124,6 +125,7 @@ export function Header() {
               );
             })}
         </nav>
+        </div>
       </header>
 
       {menuOpen && (
