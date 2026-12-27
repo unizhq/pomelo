@@ -174,7 +174,8 @@ export const getGrievances = async (
   res: Response,
 ) => {
   const user = req.user;
-  const allowedRoles = ["swo", "director", "admin"];
+  // Webadmin can read the queue; resolve and delete stay with the roles below.
+  const allowedRoles = ["swo", "director", "admin", "webadmin"];
   if (!user || !allowedRoles.includes(user.role)) {
     return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN });
   }

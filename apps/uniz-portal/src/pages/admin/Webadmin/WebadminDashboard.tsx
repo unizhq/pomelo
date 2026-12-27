@@ -46,6 +46,7 @@ import DatabaseSection from "./database/DatabaseSection";
 import HelpSection from "./HelpSection";
 import CompletedSemesterImport from "./CompletedSemesterImport";
 import RoleManagement from "../RoleManagement";
+import GrievanceList from "../SWO/GrievanceList";
 import { HowToButton } from "@/components/help/HowToButton";
 
 export default function WebadminDashboard() {
@@ -78,6 +79,7 @@ export default function WebadminDashboard() {
             "dashboard",
             "student",
             ...(role === "webadmin" || role === "coe" ? ["student_bulk"] : []),
+            ...(role === "webadmin" ? ["grievances"] : []),
             ...(role === "swo" ? ["grievances", "outpass", "outings"] : []),
             ...(role === "webadmin" || role === "coe"
               ? [
@@ -137,6 +139,14 @@ export default function WebadminDashboard() {
           : []),
       ],
     },
+    ...(role === "webadmin"
+      ? [
+          {
+            group: "Welfare",
+            items: [{ id: "grievances", label: "Grievances", icon: BookOpen }],
+          },
+        ]
+      : []),
     ...(role === "swo"
       ? [
           {
@@ -276,7 +286,11 @@ export default function WebadminDashboard() {
       case "help":
         return <HelpSection />;
       case "grievances":
-        return renderComingSoon("Grievance Redressal");
+        return role === "webadmin" ? (
+          <GrievanceList readOnly />
+        ) : (
+          renderComingSoon("Grievance Redressal")
+        );
       case "outpass":
         return renderComingSoon("Outpass Records");
       case "outings":

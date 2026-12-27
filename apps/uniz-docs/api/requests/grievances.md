@@ -7,7 +7,7 @@ description: "Submit and list grievances — live on user-service (not outpass).
 Grievances are served by **user-service** even when outpass is parked. Gateway routes `/api/v1/grievance/*` and `/api/v1/requests/.../grievance*` to user. Base URL: `https://api-uniz.rguktong.in/api/v1/grievance`.
 :::
 
-The grievance module lets students raise welfare concerns. The **SWO** (Student Welfare Officer), **director**, and **admin** roles can review the queue and mark items resolved. Verified (non-anonymous) students receive email and push notification on resolution.
+The grievance module lets students raise welfare concerns. The **SWO** (Student Welfare Officer), **director**, and **admin** roles can review the queue and mark items resolved. **Webadmin** can view the queue but cannot resolve or delete. Verified (non-anonymous) students receive email and push notification on resolution.
 
 ---
 
@@ -51,11 +51,11 @@ curl --request POST \
 
 ---
 
-## List grievances (SWO / admin)
+## List grievances (SWO / admin / webadmin)
 
 `GET /grievance/list`
 
-**Auth required:** `swo`, `director`, or `admin`
+**Auth required:** `swo`, `director`, `admin`, or `webadmin`
 
 ### Query parameters
 
