@@ -20,23 +20,23 @@ import { Table, type TableColumn } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/tile";
 import { portalSectionTitleClass } from "@/lib/portal-ui";
 import { SemesterSelect } from "@/components/academics/SemesterSelect";
+import { latestSemester } from "@/utils/latestSemester";
 
 export default function GradeHub() {
   const user = useRecoilValue(student);
   const authLoading = useRecoilValue(studentAuthLoading);
   const [selectedYear, setSelectedYear] = useState(user?.year || "E1");
   const [selectedSemester, setSelectedSemester] = useState("Sem 1");
+  // False until we know which semester to open on.
+  const [selectionReady, setSelectionReady] = useState(false);
+  const hasPickedRef = useRef(false);
 
-  // Update year when user data loads
-  // Only sync the initially-selected year once user data arrives - do NOT depend
-  // on the full `user` object or each 60-second Recoil poll would re-trigger
-  // the cascade of useEffects below.
+  // Read through a ref so the 60-second Recoil poll does not restart the lookup.
   const userYear = user?.year;
   const userUsername = user?.username;
-  useEffect(() => {
-    if (userYear) setSelectedYear(userYear);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userUsername]); // only run when the USER changes, not every poll tick
+  const userYearRef = useRef(userYear);
+  userYearRef.current = userYear;
+
   const [grades, setGrades] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -44,12 +44,39 @@ export default function GradeHub() {
 
   // Ref for auto-scrolling to results table
   const resultsRef = useRef<HTMLDivElement>(null);
-  // Guard: prevents concurrent duplicate API calls
-  const isFetchingRef = useRef(false);
+  // Only the newest request may update the screen.
+  const requestRef = useRef(0);
 
-  // Load from cache whenever year/semester selection changes
+  // Open on the latest semester that has published results.
   useEffect(() => {
     if (!userUsername) return;
+    let live = true;
+    hasPickedRef.current = false;
+    setSelectionReady(false);
+    (async () => {
+      const data = await apiClient<any>(
+        GET_GRADES,
+        { method: "GET", params: { studentId: userUsername } },
+        false,
+      );
+      if (!live) return;
+      if (!hasPickedRef.current) {
+        const latest = latestSemester(
+          (data?.grades || []).map((g: any) => g.semesterId || ""),
+        );
+        setSelectedYear(latest?.year || userYearRef.current || "E1");
+        setSelectedSemester(latest?.semester === 2 ? "Sem 2" : "Sem 1");
+      }
+      setSelectionReady(true);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [userUsername]);
+
+  // Show the selected semester: from cache if we have it, else from the server.
+  useEffect(() => {
+    if (!userUsername || !selectionReady) return;
     const mappedSemester = selectedSemester === "Sem 1" ? "SEM-1" : "SEM-2";
     const cached = readAcademicCache<any>(
       "grades",
@@ -58,22 +85,24 @@ export default function GradeHub() {
       mappedSemester,
       true,
     );
+    setError("");
     if (cached) {
+      requestRef.current += 1;
+      setIsLoading(false);
       setGrades(cached);
       setResultsFetched(true);
-      // Background refresh only if stale AND not already fetching
       if (
-        isCacheStale("grades", userUsername, selectedYear, mappedSemester) &&
-        !isFetchingRef.current
+        isCacheStale("grades", userUsername, selectedYear, mappedSemester)
       ) {
         handleFetchResults(true);
       }
     } else {
       setGrades(null);
       setResultsFetched(false);
+      handleFetchResults();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedYear, selectedSemester, userUsername]);
+  }, [selectedYear, selectedSemester, userUsername, selectionReady]);
 
   // Helper to map points to letter grades
   const pointToGrade = (point: number) => {
@@ -87,7 +116,7 @@ export default function GradeHub() {
   };
 
   // Handle Fetch Results button click
-  const handleFetchResults = async (silent = false) => {
+  const handleFetchResults = async (silent = false, scroll = false) => {
     if (!userUsername) {
       toast.error("Please sign in to view grades");
       return;
@@ -98,14 +127,9 @@ export default function GradeHub() {
       return;
     }
 
-    // Strict single-call guard: bail out if a request is already in-flight
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
-
-    if (!silent) {
-      setIsLoading(true);
-      setError("");
-    }
+    const requestId = ++requestRef.current;
+    setIsLoading(!silent);
+    if (!silent) setError("");
 
     // Map "Sem 1" -> "SEM-1" and "Sem 2" -> "SEM-2"
     const mappedSemester = selectedSemester === "Sem 1" ? "SEM-1" : "SEM-2";
@@ -120,11 +144,15 @@ export default function GradeHub() {
         },
       });
 
-      // apiClient handles status 404, 401, etc.
+      if (requestId !== requestRef.current) return;
+
+      // apiClient has already shown a toast for HTTP and network failures.
       if (!data) {
-        setIsLoading(false);
-        // If it was a captcha error (400), the user will see a toast
-        // We should reset captcha to let them try again
+        if (!silent) {
+          setError(
+            "Results could not be loaded. Check your connection and try again.",
+          );
+        }
         return;
       }
 
@@ -196,7 +224,7 @@ export default function GradeHub() {
         );
 
         // Auto-scroll to results table (only for manual fetches)
-        if (!silent) {
+        if (scroll) {
           setTimeout(() => {
             resultsRef.current?.scrollIntoView({
               behavior: "smooth",
@@ -210,15 +238,14 @@ export default function GradeHub() {
       }
     } catch (err: any) {
       console.error("Fetch grades error:", err);
-      if (!silent) {
+      if (!silent && requestId === requestRef.current) {
         setError(
           "Results could not be loaded. Check your connection and try again.",
         );
         setGrades(null);
       }
     } finally {
-      isFetchingRef.current = false;
-      if (!silent) setIsLoading(false);
+      if (requestId === requestRef.current) setIsLoading(false);
     }
   };
 
@@ -352,16 +379,17 @@ export default function GradeHub() {
             year={selectedYear}
             semester={semesterNumber}
             currentYear={userYear}
+            extraYears={[selectedYear]}
             onChange={(year, semester) => {
+              hasPickedRef.current = true;
+              setSelectionReady(true);
               setSelectedYear(year);
               setSelectedSemester(semester === 2 ? "Sem 2" : "Sem 1");
-              setResultsFetched(false);
-              setError("");
             }}
           />
           <Button
             variant={userUsername ? "primary" : "outline"}
-            onClick={() => handleFetchResults()}
+            onClick={() => handleFetchResults(false, true)}
             isLoading={isLoading}
             disabled={isLoading || !userUsername}
             className="w-full sm:w-auto"
@@ -371,7 +399,7 @@ export default function GradeHub() {
         </div>
       </section>
 
-      {isLoading && !grades ? (
+      {(isLoading || (userUsername && !selectionReady)) && !grades ? (
         <div className="space-y-3" aria-hidden>
           <div className="grid gap-4 sm:grid-cols-2 min-[821px]:grid-cols-4">
             {Array.from({ length: 4 }).map((_, index) => (
@@ -392,7 +420,7 @@ export default function GradeHub() {
       ) : !resultsFetched || !grades ? (
         <EmptyState
           title="Choose a semester"
-          body="Pick a semester above, then get results."
+          body="Pick a semester above to see its results."
         />
       ) : !grades.calculation_details ||
         grades.calculation_details.length === 0 ? (
