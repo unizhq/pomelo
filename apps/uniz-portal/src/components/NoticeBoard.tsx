@@ -34,55 +34,71 @@ function sortByNewest(items: CampusUpdate[]) {
 }
 
 function formatNoticeDate(iso?: string) {
- if (!iso) return "—";
+ if (!iso) return "";
  const date = new Date(iso);
- if (Number.isNaN(date.getTime())) return "—";
- return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+ if (Number.isNaN(date.getTime())) return "";
+ return date.toLocaleDateString("en-GB", {
+ day: "numeric",
+ month: "short",
+ year: "numeric",
+ });
+}
+
+const URL_PATTERN = /(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]}'])/g;
+
+/** Turns web addresses inside the notice text into tappable links. */
+function linkify(text: string) {
+ return text.split(URL_PATTERN).map((part, index) =>
+ index % 2 === 1 ? (
+ <a
+ key={index}
+ href={part}
+ target="_blank"
+ rel="noopener noreferrer"
+ className="text-head underline underline-offset-2"
+ >
+ {part}
+ </a>
+ ) : (
+ part
+ ),
+ );
 }
 
 function NoticeRow({ update }: { update: CampusUpdate }) {
  const body = updateBody(update);
- const fresh = isNew(update);
- const title = update.title || body || "Campus update";
+ const title = update.title || "Campus update";
+ const date = formatNoticeDate(update.createdAt);
 
- const row = (
- <div className="flex gap-4 border-b border-border py-3">
- <time className="w-16 shrink-0 pt-1 font-sans text-small tabular-nums text-text-3">
- {formatNoticeDate(update.createdAt)}
- </time>
- <div className="min-w-0 flex-1">
+ return (
+ <article className="border-b border-border py-5">
  <div className="flex flex-wrap items-center gap-2">
- <h3 className="text-body font-medium text-head [overflow-wrap:anywhere]">
+ {date ? (
+ <time className="text-small tabular-nums text-text-3">{date}</time>
+ ) : null}
+ {isNew(update) ? <Badge tone="neutral">New</Badge> : null}
+ </div>
+ <h3 className="mt-1 text-body font-semibold text-head [overflow-wrap:anywhere]">
  {title}
  </h3>
- {fresh ? <Badge tone="neutral">New</Badge> : null}
- {update.link ? (
- <ExternalLink size={16} strokeWidth={1.75} className="text-text-2" aria-hidden />
- ) : null}
- </div>
- {update.title && body ? (
- <p className="mt-1 line-clamp-3 text-dense text-text-2 [overflow-wrap:anywhere]">
- {body}
+ {body ? (
+ <p className="mt-2 max-w-[70ch] whitespace-pre-line text-body text-text-2 [overflow-wrap:anywhere]">
+ {linkify(body)}
  </p>
  ) : null}
- </div>
- </div>
- );
-
- if (update.link) {
- return (
+ {update.link ? (
  <a
  href={update.link}
  target="_blank"
  rel="noopener noreferrer"
- className="block no-underline"
+ className="mt-2 inline-flex min-h-11 items-center gap-2 text-body font-medium text-head underline underline-offset-2"
  >
- {row}
+ Open link
+ <ExternalLink size={16} strokeWidth={1.75} aria-hidden />
  </a>
+ ) : null}
+ </article>
  );
- }
-
- return row;
 }
 
 type NoticeBoardProps = {

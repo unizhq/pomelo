@@ -356,6 +356,11 @@ export default function StudentHomeOverview() {
                   {notice.content}
                 </p>
               ) : null}
+              {notice.content.length > 90 ? (
+                <OverviewLink to="/student/notices">
+                  Read full notice
+                </OverviewLink>
+              ) : null}
               {notice.createdAt ? (
                 <p className="mt-1 text-small text-text-3">
                   {formatWhen(notice.createdAt)}
