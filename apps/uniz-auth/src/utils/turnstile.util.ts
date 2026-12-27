@@ -8,7 +8,7 @@ const TURNSTILE_TEST_SECRET_ALWAYS_PASS = "1x0000000000000000000000000000000AA";
 /** Real Turnstile tokens are long alphanumeric strings (with . _ -). */
 const TURNSTILE_TOKEN_PATTERN = /^[A-Za-z0-9._-]+$/;
 const TURNSTILE_MIN_TOKEN_LENGTH = 50;
-const TURNSTILE_VERIFY_TIMEOUT_MS = 800;
+const TURNSTILE_VERIFY_TIMEOUT_MS = 8000;
 
 const turnstileClient = axios.create({
   timeout: TURNSTILE_VERIFY_TIMEOUT_MS,

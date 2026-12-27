@@ -21,7 +21,10 @@ export function normalizeAccountEmail(value?: string | null): string {
     .toLowerCase();
 }
 
-/** Institutional mailbox. Login addresses mail as username@rguktong.ac.in. */
+/**
+ * Institutional mailbox. O20 batch mailboxes have a leading "r" (for example
+ * ro200039@rguktong.ac.in); every other batch uses username@rguktong.ac.in.
+ */
 export function institutionalEmail(username?: string | null): string {
   const name = String(username ?? "")
     .replace(/"/g, "")
@@ -29,7 +32,8 @@ export function institutionalEmail(username?: string | null): string {
     .toLowerCase();
   if (!name) return "";
   if (name.includes("@")) return name;
-  return `${name}@rguktong.ac.in`;
+  const local = /^o20\d+$/.test(name) ? `r${name}` : name;
+  return `${local}@rguktong.ac.in`;
 }
 
 /**

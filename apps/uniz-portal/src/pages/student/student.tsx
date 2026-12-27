@@ -39,11 +39,7 @@ import StudentHomeOverview from "./components/StudentHomeOverview";
 import { Tabs } from "@/components/ui/tabs";
 
 export { enableOutingsAndOutpasses } from "@/config/featureFlags";
-const STUDENT_LOCKED_PROFILE_FIELDS = new Set([
-  "name",
-  "gender",
-  "dateOfBirth",
-]);
+const STUDENT_LOCKED_PROFILE_FIELDS = new Set<string>([]);
 
 const sectionTitleClass =
   "font-serif text-[24px] font-normal leading-8 tracking-[-0.01em] text-head min-[821px]:text-h2 min-[821px]:leading-9";
@@ -156,7 +152,9 @@ export default function StudentProfilePage({
   // Fields State
   const [fields, setFields] = useState<any>({
     name: "",
+    email: "",
     gender: "",
+    roomno: "",
     address: "",
     bloodGroup: "",
     phoneNumber: "",
@@ -194,7 +192,9 @@ export default function StudentProfilePage({
     };
     return {
       name: userData?.name || "",
+      email: userData?.email || "",
       gender: genderMap[userData?.gender] || userData?.gender || "",
+      roomno: userData?.roomno || "",
       address: userData?.address || userData?.Address || "",
       bloodGroup: userData?.blood_group || userData?.BloodGroup || "",
       phoneNumber: userData?.phone_number || userData?.PhoneNumber || "",
@@ -475,7 +475,7 @@ export default function StudentProfilePage({
   ];
 
   const profileRows = [
-    { label: "Name", name: "name", value: fields.name, editable: false },
+    { label: "Name", name: "name", value: fields.name, editable: true },
     { label: "ID", name: "username", value: user?.username, editable: false },
     { label: "Branch", name: "branch", value: user?.branch, editable: false },
     {
@@ -487,8 +487,16 @@ export default function StudentProfilePage({
     {
       label: "Room",
       name: "roomno",
-      value: user?.roomno || "N/A",
-      editable: false,
+      value: fields.roomno,
+      editable: true,
+    },
+    {
+      label: "Email",
+      name: "email",
+      value: fields.email,
+      editable: true,
+      type: "email",
+      fullWidth: true,
     },
     {
       label: "Blood group",
@@ -508,7 +516,7 @@ export default function StudentProfilePage({
       label: "Gender",
       name: "gender",
       value: fields.gender,
-      editable: false,
+      editable: true,
       type: "select",
       options: genderOptions,
     },
@@ -516,7 +524,7 @@ export default function StudentProfilePage({
       label: "Date of birth",
       name: "dateOfBirth",
       value: fields.dateOfBirth,
-      editable: false,
+      editable: true,
       type: "date",
     },
     {

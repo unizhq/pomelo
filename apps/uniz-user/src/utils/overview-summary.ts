@@ -216,85 +216,190 @@ export function studentAttendanceSql(schema: string): string {
   `;
 }
 
-export function studentLatestSgpaSql(schema: string): string {
+export type StudentGradeRow = {
+  semesterId: string;
+  subjectId: string;
+  grade: number | string;
+  attemptNumber?: number | null;
+  passDate?: Date | string | null;
+  updatedAt?: Date | string | null;
+  courseCode?: string | null;
+  credits?: number | string | null;
+  subjectName?: string | null;
+};
+
+/** Raw transcript rows with the course identity used by summarizeGrades. */
+export function studentGradeRowsSql(schema: string): string {
   return `
-    WITH ranked AS (
-      SELECT
-        g."semesterId",
-        g.grade,
-        s.credits,
-        ROW_NUMBER() OVER (
-          PARTITION BY g."subjectId", g."semesterId"
-          ORDER BY g."attemptNumber" DESC, COALESCE(g."passDate", g."updatedAt") DESC
-        ) AS attempt_rank
-      FROM ${schema}."Grade" g
-      JOIN ${schema}."Subject" s ON s.id = g."subjectId"
-      WHERE g."studentId" = $1
-    )
-    SELECT "semesterId" AS semester,
-           ROUND(
-              (SUM(grade::numeric * credits::numeric)
-                / NULLIF(SUM(credits::numeric), 0::numeric))::numeric,
-             2
-           )::float AS sgpa
-    FROM ranked
-    WHERE attempt_rank = 1
-    GROUP BY "semesterId"
-    ORDER BY
-         CASE
-           WHEN upper("semesterId") ~ '(^|-)E[0-9]+-SEM-?[12]$'
-           THEN
-             ((substring("semesterId" FROM 'E([0-9]+)-SEM')::int - 1) * 2)
-             + (substring("semesterId" FROM 'SEM-?([12])$')::int - 1)
-        ELSE -1
-      END DESC,
-      "semesterId" DESC
-    LIMIT 1
+    SELECT
+      g."semesterId" AS "semesterId",
+      g."subjectId" AS "subjectId",
+      g.grade::float8 AS grade,
+      g."attemptNumber" AS "attemptNumber",
+      g."passDate" AS "passDate",
+      g."updatedAt" AS "updatedAt",
+      COALESCE(NULLIF(s.code, ''), NULLIF(g."subjectCode", '')) AS "courseCode",
+      COALESCE(s.credits, 0)::float8 AS credits,
+      COALESCE(
+        NULLIF(g."subjectNameOverride", ''),
+        NULLIF(g."subjectName", ''),
+        NULLIF(s.name, ''),
+        NULLIF(g."subjectCode", ''),
+        'Subject'
+      ) AS "subjectName"
+    FROM ${schema}."Grade" g
+    LEFT JOIN ${schema}."Subject" s ON s.id = g."subjectId"
+    WHERE g."studentId" = $1
   `;
 }
 
-export function studentLatestResultsSql(schema: string): string {
-  return `
-    WITH latest_semester AS (
-      SELECT "semesterId"
-      FROM ${schema}."Grade"
-      WHERE "studentId" = $1
-      GROUP BY "semesterId"
-      ORDER BY
-         CASE
-           WHEN upper("semesterId") ~ '(^|-)E[0-9]+-SEM-?[12]$'
-           THEN
-             ((substring("semesterId" FROM 'E([0-9]+)-SEM')::int - 1) * 2)
-             + (substring("semesterId" FROM 'SEM-?([12])$')::int - 1)
-          ELSE -1
-        END DESC,
-        "semesterId" DESC
-      LIMIT 1
-    ),
-    ranked AS (
-      SELECT
-        g.*,
-        ROW_NUMBER() OVER (
-          PARTITION BY g."subjectId"
-          ORDER BY g."attemptNumber" DESC, COALESCE(g."passDate", g."updatedAt") DESC
-        ) AS attempt_rank
-      FROM ${schema}."Grade" g
-      JOIN latest_semester ls ON ls."semesterId" = g."semesterId"
-      WHERE g."studentId" = $1
-    )
-    SELECT
-      COALESCE(
-        NULLIF("subjectName", ''),
-        NULLIF("subjectNameOverride", ''),
-        NULLIF("subjectCode", ''),
-        'Subject'
-      ) AS subject,
-      "grade"::float AS grade
-    FROM ranked
-    WHERE attempt_rank = 1
-    ORDER BY COALESCE("subjectCode", ''), subject
-    LIMIT 4
-  `;
+const STUDENT_YEAR_SEMESTER_RE = /(?:^|-)E(\d+)-SEM-?(\d+)$/i;
+const STUDENT_AY_SEMESTER_RE = /^AY-(\d{4})-\d{2}-[A-Z](\d{2})-SEM-?(\d+)$/i;
+
+/** Zero-based rank of an E#-SEM-# or AY-YYYY-YY-O##-SEM-# semester id. */
+export function semesterRank(semesterId: string): number | null {
+  const id = String(semesterId || "");
+  const yearMatch = STUDENT_YEAR_SEMESTER_RE.exec(id);
+  if (yearMatch) {
+    return (Number(yearMatch[1]) - 1) * 2 + (Number(yearMatch[2]) - 1);
+  }
+  const ayMatch = STUDENT_AY_SEMESTER_RE.exec(id);
+  if (!ayMatch) return null;
+  const studyYear = Number(ayMatch[1]) - (2000 + Number(ayMatch[2])) - 1;
+  if (studyYear < 1) return null;
+  return (studyYear - 1) * 2 + (Number(ayMatch[3]) - 1);
+}
+
+export type EffectiveStudentGrade = {
+  semesterId: string;
+  subjectId: string;
+  grade: number;
+  courseCode: string;
+  credits: number;
+  subjectName: string;
+};
+
+function gradeTimestamp(value?: Date | string | null): number {
+  if (!value) return 0;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeGradeRow(row: StudentGradeRow): EffectiveStudentGrade {
+  const courseCode = String(row.courseCode || "").trim();
+  return {
+    semesterId: String(row.semesterId || ""),
+    subjectId: String(row.subjectId || ""),
+    grade: num(row.grade),
+    courseCode,
+    credits: num(row.credits),
+    subjectName: String(row.subjectName || courseCode || "Subject"),
+  };
+}
+
+/**
+ * Collapse repeated attempts to one effective grade per course, matching
+ * summarizeGrades in uniz-academics: latest attempt supplies the grade while
+ * the earliest semester stays the semester the course belongs to.
+ */
+export function effectiveStudentGrades(
+  rows: StudentGradeRow[],
+): EffectiveStudentGrade[] {
+  type Attempt = {
+    row: StudentGradeRow;
+    normalized: EffectiveStudentGrade;
+    key: string;
+  };
+  const byCourse = new Map<string, Attempt[]>();
+  for (const row of rows) {
+    const normalized = normalizeGradeRow(row);
+    const key = normalized.courseCode.toUpperCase() || normalized.subjectId;
+    if (!key) continue;
+    const attempts = byCourse.get(key);
+    if (attempts) attempts.push({ row, normalized, key });
+    else byCourse.set(key, [{ row, normalized, key }]);
+  }
+
+  return Array.from(byCourse.values()).map((attempts) => {
+    let latest = attempts[0];
+    for (const current of attempts.slice(1)) {
+      const latestNumber = Number(latest.row.attemptNumber ?? 1);
+      const currentNumber = Number(current.row.attemptNumber ?? 1);
+      if (currentNumber !== latestNumber) {
+        if (currentNumber > latestNumber) latest = current;
+      } else if (
+        gradeTimestamp(current.row.passDate) >=
+        gradeTimestamp(latest.row.passDate)
+      ) {
+        latest = current;
+      }
+    }
+    let earliest = attempts[0].normalized.semesterId;
+    for (const current of attempts.slice(1)) {
+      const earliestRank = semesterRank(earliest);
+      const currentRank = semesterRank(current.normalized.semesterId);
+      if (currentRank == null) continue;
+      if (earliestRank == null || currentRank < earliestRank) {
+        earliest = current.normalized.semesterId;
+      }
+    }
+    return { ...latest.normalized, semesterId: earliest };
+  });
+}
+
+export type StudentGradeSummary = {
+  cgpa: number;
+  totalCredits: number;
+  totalBacklogs: number;
+  gpaBySemester: Record<string, { gpa: number; credits: number }>;
+  effectiveGrades: EffectiveStudentGrade[];
+};
+
+function round2(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+/** Same SGPA/CGPA/backlog math as summarizeGrades, applied to raw query rows. */
+export function summarizeStudentGrades(
+  rows: StudentGradeRow[],
+): StudentGradeSummary {
+  const effective = effectiveStudentGrades(rows);
+  const pointsBySemester = new Map<string, number>();
+  const creditsBySemester = new Map<string, number>();
+  let totalPoints = 0;
+  let totalCredits = 0;
+
+  for (const grade of effective) {
+    if (grade.credits <= 0) continue;
+    const points = grade.grade * grade.credits;
+    pointsBySemester.set(
+      grade.semesterId,
+      (pointsBySemester.get(grade.semesterId) || 0) + points,
+    );
+    creditsBySemester.set(
+      grade.semesterId,
+      (creditsBySemester.get(grade.semesterId) || 0) + grade.credits,
+    );
+    totalPoints += points;
+    totalCredits += grade.credits;
+  }
+
+  const gpaBySemester: Record<string, { gpa: number; credits: number }> = {};
+  for (const [semesterId, credits] of creditsBySemester) {
+    if (credits <= 0) continue;
+    gpaBySemester[semesterId] = {
+      gpa: round2((pointsBySemester.get(semesterId) || 0) / credits),
+      credits: round2(credits),
+    };
+  }
+
+  return {
+    cgpa: totalCredits > 0 ? round2(totalPoints / totalCredits) : 0,
+    totalCredits: round2(totalCredits),
+    totalBacklogs: effective.filter((grade) => grade.grade === 0).length,
+    gpaBySemester,
+    effectiveGrades: effective,
+  };
 }
 
 export function studentRegistrationSql(schema: string): string {
@@ -388,42 +493,22 @@ export function registrationStatus(input: RegistrationInput): {
   };
 }
 
-/** Per-semester grade points and attendance totals for one student. */
-export function studentSemesterTrendSql(schema: string): string {
+export type StudentAttendanceRow = {
+  semesterId: string;
+  attended: number | string | null;
+  total: number | string | null;
+};
+
+/** Per-semester attendance totals for one student. */
+export function studentAttendanceBySemesterSql(schema: string): string {
   return `
-    WITH ranked AS (
-      SELECT
-        g."semesterId",
-        g.grade,
-        s.credits,
-        ROW_NUMBER() OVER (
-          PARTITION BY g."subjectId", g."semesterId"
-          ORDER BY g."attemptNumber" DESC, COALESCE(g."passDate", g."updatedAt") DESC
-        ) AS attempt_rank
-      FROM ${schema}."Grade" g
-      JOIN ${schema}."Subject" s ON s.id = g."subjectId"
-      WHERE g."studentId" = $1
-    ),
-    sg AS (
-      SELECT "semesterId",
-             SUM(grade::numeric * credits::numeric)::float AS points,
-             SUM(credits::numeric)::float AS credits
-      FROM ranked
-      WHERE attempt_rank = 1
-      GROUP BY "semesterId"
-    ),
-    att AS (
-      SELECT "semesterId",
-             SUM("attendedClasses")::float AS attended,
-             SUM("totalClasses")::float AS total
-      FROM ${schema}."Attendance"
-      WHERE "studentId" = $1
-      GROUP BY "semesterId"
-    )
-    SELECT COALESCE(sg."semesterId", att."semesterId") AS semester,
-           sg.points, sg.credits, att.attended, att.total
-    FROM sg
-    FULL OUTER JOIN att ON att."semesterId" = sg."semesterId"
+    SELECT
+      "semesterId" AS "semesterId",
+      SUM("attendedClasses")::float8 AS attended,
+      SUM("totalClasses")::float8 AS total
+    FROM ${schema}."Attendance"
+    WHERE "studentId" = $1
+    GROUP BY "semesterId"
   `;
 }
 
@@ -447,17 +532,21 @@ export type SemesterTrendPoint = {
 /** Chronological order key and short label for a semester id. */
 export function semesterOrder(id: string): { key: number; label: string } {
   const value = String(id || "").toUpperCase();
-  const e = value.match(/E(\d+)-SEM-?([12])$/);
+  const e = value.match(/(?:^|-)E(\d+)-SEM-?([12])$/);
   if (e) {
     return {
       key: (Number(e[1]) - 1) * 2 + (Number(e[2]) - 1),
       label: `E${e[1]} · S${e[2]}`,
     };
   }
-  const ay = value.match(/AY-(\d{4})-(\d{2})-SEM-?([12])$/);
+  const ay = value.match(/^AY-(\d{4})-(\d{2})(?:-[A-Z]\d{2})?-SEM-?([12])$/);
   if (ay) {
+    const rank = semesterRank(value);
     return {
-      key: 100 + (Number(ay[1]) - 2000) * 2 + (Number(ay[3]) - 1),
+      key:
+        rank != null
+          ? rank
+          : 100 + (Number(ay[1]) - 2000) * 2 + (Number(ay[3]) - 1),
       label: `${ay[1].slice(2)}-${ay[2]} · S${ay[3]}`,
     };
   }
@@ -498,4 +587,120 @@ export function buildSemesterTrend(rows: SemesterTrendRow[]): SemesterTrendPoint
       inProgress: !graded,
     };
   });
+}
+
+export type StudentHomeAcademics = {
+  cgpa: number | null;
+  backlogs: number;
+  attendancePct: number | null;
+  latestSemester: string | null;
+  latestSgpa: number | null;
+  latestResults: { subject: string; grade: number }[];
+  trend: SemesterTrendPoint[];
+};
+
+/** Live home-summary metrics using the same effective-grade rules as results. */
+export function buildStudentHomeAcademics(
+  gradeRows: StudentGradeRow[],
+  attendanceRows: StudentAttendanceRow[],
+): StudentHomeAcademics {
+  const summary = summarizeStudentGrades(gradeRows);
+  const attendanceBySemester = new Map<
+    string,
+    { attended: number; total: number }
+  >();
+  let attendedTotal = 0;
+  let classesTotal = 0;
+  for (const row of attendanceRows) {
+    const semesterId = String(row.semesterId || "").trim();
+    if (!semesterId) continue;
+    const attended = num(row.attended);
+    const total = num(row.total);
+    const current = attendanceBySemester.get(semesterId) || {
+      attended: 0,
+      total: 0,
+    };
+    current.attended += attended;
+    current.total += total;
+    attendanceBySemester.set(semesterId, current);
+    attendedTotal += attended;
+    classesTotal += total;
+  }
+
+  const pointsBySemester = new Map<string, number>();
+  const creditsBySemester = new Map<string, number>();
+  const gradeSemesters = new Set<string>();
+  for (const grade of summary.effectiveGrades) {
+    gradeSemesters.add(grade.semesterId);
+    if (grade.credits <= 0) continue;
+    pointsBySemester.set(
+      grade.semesterId,
+      (pointsBySemester.get(grade.semesterId) || 0) +
+        grade.grade * grade.credits,
+    );
+    creditsBySemester.set(
+      grade.semesterId,
+      (creditsBySemester.get(grade.semesterId) || 0) + grade.credits,
+    );
+  }
+
+  const semesterIds = new Set<string>([
+    ...gradeSemesters,
+    ...attendanceBySemester.keys(),
+  ]);
+  const trendRows: SemesterTrendRow[] = Array.from(semesterIds).map(
+    (semester) => {
+      const attendance = attendanceBySemester.get(semester);
+      return {
+        semester,
+        points: pointsBySemester.has(semester)
+          ? (pointsBySemester.get(semester) as number)
+          : null,
+        credits: creditsBySemester.has(semester)
+          ? (creditsBySemester.get(semester) as number)
+          : null,
+        attended: attendance ? attendance.attended : null,
+        total: attendance ? attendance.total : null,
+      };
+    },
+  );
+
+  const latestSemester =
+    Array.from(gradeSemesters)
+      .map((semester) => ({ semester, order: semesterOrder(semester) }))
+      .sort(
+        (a, b) =>
+          a.order.key - b.order.key || a.semester.localeCompare(b.semester),
+      )
+      .pop()?.semester || null;
+
+  const latestResults = latestSemester
+    ? summary.effectiveGrades
+        .filter((grade) => grade.semesterId === latestSemester)
+        .sort(
+          (a, b) =>
+            (a.courseCode || "").localeCompare(b.courseCode || "") ||
+            a.subjectName.localeCompare(b.subjectName),
+        )
+        .slice(0, 4)
+        .map((grade) => ({
+          subject: grade.subjectName || grade.courseCode || "Subject",
+          grade: grade.grade,
+        }))
+    : [];
+
+  return {
+    cgpa: summary.totalCredits > 0 ? summary.cgpa : null,
+    backlogs: summary.totalBacklogs,
+    attendancePct:
+      classesTotal > 0
+        ? Math.round((attendedTotal / classesTotal) * 1000) / 10
+        : null,
+    latestSemester,
+    latestSgpa: latestSemester
+      ? (summary.gpaBySemester[latestSemester]?.gpa ?? null)
+      : null,
+    latestResults,
+    trend: buildSemesterTrend(trendRows),
+  };
 }

@@ -1,7 +1,7 @@
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis.util";
 import { invalidateStudentProfileCaches } from "../utils/student-cache.util";
-import { resolveStudentBranch } from "@uniz/shared";
+import { institutionalEmail, resolveStudentBranch } from "@uniz/shared";
 import axios from "axios";
 
 const AUTH_SERVICE_URL =
@@ -100,7 +100,7 @@ export async function processNextStudentBatch() {
           return;
         }
 
-        const finalEmail = email || `${id.toLowerCase()}@rguktong.ac.in`;
+        const finalEmail = email || institutionalEmail(id);
         const finalYear = year || "E1";
         const finalSection =
           !section || ["UNKNOWN", "GENERAL"].includes(section)

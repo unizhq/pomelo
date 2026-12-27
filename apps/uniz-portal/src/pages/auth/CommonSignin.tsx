@@ -264,7 +264,7 @@ function requiresCaptcha() {
   return turnstileEnabled() && !isLocalTestTurnstile();
 }
 
-const CAPTCHA_WAIT_MS = 4_000;
+const CAPTCHA_WAIT_MS = 8_000;
 
 function waitForCaptchaToken(
   captchaTokenRef: React.MutableRefObject<string | null>,
@@ -456,12 +456,21 @@ export default function Signin({ type }: SigninProps) {
 
   const noteCaptchaProblem = useCallback(() => {
     syncCaptchaToken(null);
-    setCaptchaStatus("error");
     // One automatic reset. Another failure waits for Try again so the
     // challenge is not restarted in a loop.
-    if (captchaAutoResets.current >= 1) return;
+    if (captchaAutoResets.current >= 1) {
+      setCaptchaStatus("error");
+      return;
+    }
     captchaAutoResets.current += 1;
-    turnstileRef.current?.reset?.();
+    setCaptchaStatus("loading");
+    const widget = turnstileRef.current;
+    if (typeof widget?.reset === "function") {
+      widget.reset();
+    } else {
+      widget?.remove?.();
+      widget?.render?.();
+    }
   }, [syncCaptchaToken]);
 
   const retryCaptcha = useCallback(() => {
@@ -560,7 +569,7 @@ export default function Signin({ type }: SigninProps) {
     if (!requiresCaptcha() || captchaToken || captchaStatus === "error") return;
     const timer = window.setTimeout(() => {
       if (!captchaTokenRef.current) noteCaptchaProblem();
-    }, 12_000);
+    }, 20_000);
     return () => window.clearTimeout(timer);
   }, [captchaToken, captchaStatus, noteCaptchaProblem]);
 
@@ -824,7 +833,13 @@ export default function Signin({ type }: SigninProps) {
             autoClose: 6000,
           },
         );
-        turnstileRef.current?.reset?.();
+        const widget = turnstileRef.current;
+        if (typeof widget?.reset === "function") {
+          widget.reset();
+        } else {
+          widget?.remove?.();
+          widget?.render?.();
+        }
         syncCaptchaToken(null);
         setCaptchaStatus("loading");
         setStep("verifyOtp");
