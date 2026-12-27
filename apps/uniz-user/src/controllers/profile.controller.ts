@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import { resolveHodBranch } from "../utils/hod.util";
 import { hodProfileViewDenied } from "../utils/hod-profile-access";
 import {
+  institutionalEmail,
   resolveStudentBranch,
   sanitizeLog,
   webadminAssignmentRejection,
@@ -535,7 +536,11 @@ export const internalInvalidateStudentCache = async (
 };
 
 const STUDENT_SELF_UPDATE_FIELDS = [
+  "name",
   "email",
+  "gender",
+  "dateOfBirth",
+  "roomno",
   "phone",
   "address",
   "fatherName",
@@ -611,6 +616,36 @@ export const updateStudentProfile = async (
             ...planned.data,
           },
         });
+
+    // Keep auth OTP delivery in sync when the student changes their email.
+    if (
+      planned.data.email !== undefined &&
+      normalizeEmail(planned.data.email) &&
+      updated.email
+    ) {
+      try {
+        const SECRET = (process.env.INTERNAL_SECRET || "uniz-core").trim();
+        await axios.post(
+          `${AUTH_SERVICE_URL}/signup`,
+          {
+            username: updated.username,
+            password: "profile-email-sync",
+            role: "student",
+            email: updated.email,
+          },
+          {
+            headers: { "x-internal-secret": SECRET },
+            timeout: 5000,
+          },
+        );
+      } catch (err: any) {
+        console.error(
+          "[USER][ERROR] Failed to sync auth email for %s:",
+          sanitizeLog(user.username),
+          sanitizeLog(err.message || err),
+        );
+      }
+    }
 
     // Invalidate profile cache to prevent stale data
     await invalidateStudentProfileCaches(user.username);
@@ -762,8 +797,7 @@ export const createIndividualStudent = async (
           username: username,
           password: defaultPassword,
           role: "student",
-          email:
-            studentData.email || `${username.toLowerCase()}@rguktong.ac.in`,
+          email: studentData.email || institutionalEmail(username),
         },
         {
           headers: { "x-internal-secret": SECRET },

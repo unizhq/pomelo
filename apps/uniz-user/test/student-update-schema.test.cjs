@@ -28,3 +28,21 @@ test("admin saves still ignore blank inputs", () => {
     { section: "A" },
   );
 });
+
+test("students can self-correct name, gender, date of birth and room", () => {
+  const parsed = StudentUpdateSchema.parse({
+    name: "Nadipudi Tejesh",
+    gender: "M",
+    dateOfBirth: "2004-05-12",
+    roomno: "B-214",
+  });
+  assert.equal(parsed.name, "Nadipudi Tejesh");
+  assert.equal(parsed.gender, "M");
+  assert.equal(parsed.roomno, "B-214");
+  assert.ok(parsed.dateOfBirth instanceof Date);
+});
+
+test("invalid self-service gender values are rejected", () => {
+  const result = StudentUpdateSchema.safeParse({ gender: "X" });
+  assert.equal(result.success, false);
+});

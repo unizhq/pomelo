@@ -119,10 +119,12 @@ export async function resolveStoredMailbox(
   realEmail?: string | null,
 ): Promise<string | null> {
   if (isDeliverableEmail(realEmail)) {
-    return String(realEmail).trim().toLowerCase();
+    return chooseOtpEmail(null, username, realEmail);
   }
   const stored = await fetchProfileEmail(username);
-  if (stored && isDeliverableEmail(stored)) return stored.trim().toLowerCase();
+  if (stored && isDeliverableEmail(stored)) {
+    return chooseOtpEmail(null, username, stored);
+  }
   return null;
 }
 
@@ -130,7 +132,7 @@ export async function resolveProfileEmail(
   username: string,
   realEmail?: string | null,
 ): Promise<string | null> {
-  const mailbox = chooseOtpEmail(null, "", realEmail);
+  const mailbox = chooseOtpEmail(null, username, realEmail);
   if (mailbox) return mailbox;
 
   // A user's email rarely changes; cache it so repeated OTP requests don't fan

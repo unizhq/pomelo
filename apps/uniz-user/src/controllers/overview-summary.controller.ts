@@ -18,12 +18,11 @@ import {
   num,
   numOrNull,
   registrationStatus,
-  buildSemesterTrend,
-  studentSemesterTrendSql,
-  type SemesterTrendRow,
-  studentAttendanceSql,
-  studentLatestResultsSql,
-  studentLatestSgpaSql,
+  buildStudentHomeAcademics,
+  studentGradeRowsSql,
+  type StudentGradeRow,
+  studentAttendanceBySemesterSql,
+  type StudentAttendanceRow,
   studentOnboardingListSql,
   studentOnboardingSql,
   studentRegistrationSql,
@@ -517,8 +516,6 @@ export const getStudentHomeSummary = async (
     const profile = await prisma.studentProfile.findUnique({
       where: { username },
       select: {
-        cgpa: true,
-        totalBacklogs: true,
         branch: true,
         year: true,
         name: true,
@@ -533,78 +530,51 @@ export const getStudentHomeSummary = async (
       });
     }
 
-    const [
-      attendanceSettled,
-      sgpaSettled,
-      resultsSettled,
-      registrationSettled,
-      trendSettled,
-      notices,
-    ] = await Promise.all([
-      queryRows<{ pct: number | null }>(
-        studentAttendanceSql(ACADEMICS_SCHEMA),
-        [username],
-      ).then(
-        (rows) => ({ ok: true as const, pct: numOrNull(rows[0]?.pct) }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      queryRows<{ semester: string; sgpa: number }>(
-        studentLatestSgpaSql(ACADEMICS_SCHEMA),
-        [username],
-      ).then(
-        (rows) => ({ ok: true as const, row: rows[0] || null }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      queryRows<{ subject: string; grade: number }>(
-        studentLatestResultsSql(ACADEMICS_SCHEMA),
-        [username],
-      ).then(
-        (rows) => ({ ok: true as const, rows }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      queryRows<{
-        semester_name: string;
-        semester_status: string;
-        subject_count: number;
-      }>(studentRegistrationSql(ACADEMICS_SCHEMA), [
-        username,
-        String(profile.batch || "").toUpperCase(),
-      ]).then(
-        (rows) => ({ ok: true as const, row: rows[0] || null }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      queryRows<SemesterTrendRow>(
-        studentSemesterTrendSql(ACADEMICS_SCHEMA),
-        [username],
-      ).then(
-        (rows) => ({ ok: true as const, trend: buildSemesterTrend(rows) }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      queryRows<{
-        id: string;
-        title: string;
-        content: string;
-        link: string | null;
-        createdAt: Date | string;
-      }>(visibleNotificationsSql()).catch(() => []),
-    ]);
+    const [gradesSettled, attendanceSettled, registrationSettled, notices] =
+      await Promise.all([
+        queryRows<StudentGradeRow>(studentGradeRowsSql(ACADEMICS_SCHEMA), [
+          username,
+        ]).then(
+          (rows) => ({ ok: true as const, rows }),
+          (error: unknown) => ({ ok: false as const, error }),
+        ),
+        queryRows<StudentAttendanceRow>(
+          studentAttendanceBySemesterSql(ACADEMICS_SCHEMA),
+          [username],
+        ).then(
+          (rows) => ({ ok: true as const, rows }),
+          (error: unknown) => ({ ok: false as const, error }),
+        ),
+        queryRows<{
+          semester_name: string;
+          semester_status: string;
+          subject_count: number;
+        }>(studentRegistrationSql(ACADEMICS_SCHEMA), [
+          username,
+          String(profile.batch || "").toUpperCase(),
+        ]).then(
+          (rows) => ({ ok: true as const, row: rows[0] || null }),
+          (error: unknown) => ({ ok: false as const, error }),
+        ),
+        queryRows<{
+          id: string;
+          title: string;
+          content: string;
+          link: string | null;
+          createdAt: Date | string;
+        }>(visibleNotificationsSql()).catch(() => []),
+      ]);
 
+    if (!gradesSettled.ok) {
+      console.warn(
+        "[overview-summary] student results skipped:",
+        gradesSettled.error,
+      );
+    }
     if (!attendanceSettled.ok) {
       console.warn(
         "[overview-summary] student attendance skipped:",
         attendanceSettled.error,
-      );
-    }
-    if (!sgpaSettled.ok) {
-      console.warn(
-        "[overview-summary] student sgpa skipped:",
-        sgpaSettled.error,
-      );
-    }
-    if (!resultsSettled.ok) {
-      console.warn(
-        "[overview-summary] student results skipped:",
-        resultsSettled.error,
       );
     }
     if (!registrationSettled.ok) {
@@ -613,6 +583,11 @@ export const getStudentHomeSummary = async (
         registrationSettled.error,
       );
     }
+
+    const academics = buildStudentHomeAcademics(
+      gradesSettled.ok ? gradesSettled.rows : [],
+      attendanceSettled.ok ? attendanceSettled.rows : [],
+    );
 
     const registration = registrationStatus({
       semesterName: registrationSettled.ok
@@ -632,23 +607,12 @@ export const getStudentHomeSummary = async (
         name: profile.name || "",
         branch: profile.branch || "",
         year: profile.year || "",
-        cgpa: profile.cgpa > 0 ? Number(profile.cgpa.toFixed(2)) : null,
-        backlogs: profile.totalBacklogs || 0,
-        attendancePct: attendanceSettled.ok ? attendanceSettled.pct : null,
-        latestSemester:
-          sgpaSettled.ok && sgpaSettled.row
-            ? String(sgpaSettled.row.semester)
-            : null,
-        latestSgpa:
-          sgpaSettled.ok && sgpaSettled.row
-            ? numOrNull(sgpaSettled.row.sgpa)
-            : null,
-        latestResults: resultsSettled.ok
-          ? resultsSettled.rows.map((row) => ({
-              subject: String(row.subject || "Subject"),
-              grade: num(row.grade),
-            }))
-          : [],
+        cgpa: academics.cgpa,
+        backlogs: academics.backlogs,
+        attendancePct: academics.attendancePct,
+        latestSemester: academics.latestSemester,
+        latestSgpa: academics.latestSgpa,
+        latestResults: academics.latestResults,
         registration: {
           semesterName: registrationSettled.ok
             ? registrationSettled.row?.semester_name || null
@@ -664,7 +628,7 @@ export const getStudentHomeSummary = async (
           detail: registration.detail,
           empty: registration.empty || !registrationSettled.ok,
         },
-        trend: trendSettled.ok ? trendSettled.trend : [],
+        trend: academics.trend,
         notifications: notices.map((row) => ({
           id: String(row.id),
           title: String(row.title || "Campus update"),
@@ -677,7 +641,7 @@ export const getStudentHomeSummary = async (
         })),
         partial: {
           attendance: !attendanceSettled.ok,
-          results: !sgpaSettled.ok || !resultsSettled.ok,
+          results: !gradesSettled.ok,
           registration: !registrationSettled.ok,
         },
       },

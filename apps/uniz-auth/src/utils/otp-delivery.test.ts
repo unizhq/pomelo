@@ -25,6 +25,33 @@ describe("email OTP delivery", () => {
     );
   });
 
+  it("maps O20 legacy mailboxes to the real ro mailbox", () => {
+    assert.equal(
+      chooseOtpEmail("o200039@rguktong.ac.in", "O200039"),
+      "ro200039@rguktong.ac.in",
+    );
+    assert.equal(
+      chooseOtpEmail(null, "O200039", "O200039@rguktong.ac.in"),
+      "ro200039@rguktong.ac.in",
+    );
+    assert.equal(
+      chooseOtpEmail("", "o200039"),
+      "ro200039@rguktong.ac.in",
+    );
+    assert.equal(
+      chooseOtpEmail("RO200724@rguktong.ac.in", "O200724"),
+      "ro200724@rguktong.ac.in",
+    );
+    assert.equal(
+      chooseOtpEmail("personal@gmail.com", "O200039"),
+      "personal@gmail.com",
+    );
+    assert.equal(
+      chooseOtpEmail("o210008@rguktong.ac.in", "O210008"),
+      "o210008@rguktong.ac.in",
+    );
+  });
+
   it("sends the code to the profile email and does not push", async () => {
     const pushes: string[] = [];
     const emails: Array<{ email: string; username: string; otp: string }> =

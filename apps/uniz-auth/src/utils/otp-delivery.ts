@@ -26,9 +26,33 @@ export function isDeliverableEmail(value: string | null | undefined): boolean {
 }
 
 /**
+ * Old imports stored username@rguktong.ac.in for every batch. O20 mailboxes
+ * actually start with "r", so treat that generated legacy address as an alias
+ * for the canonical campus mailbox. Explicit custom addresses are untouched.
+ */
+function canonicalStoredEmail(
+  value: string | null | undefined,
+  username: string,
+): string {
+  const email = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  if (!isDeliverableEmail(email)) return "";
+  const name = String(username ?? "")
+    .trim()
+    .toLowerCase();
+  if (!name) return email;
+  if (email === `${name}@rguktong.ac.in`) {
+    const canonical = institutionalEmail(name);
+    if (isDeliverableEmail(canonical)) return canonical;
+  }
+  return email;
+}
+
+/**
  * A stored profile address wins. When that field is blank, the campus mailbox
- * (username@rguktong.ac.in) is the address auth already uses for the account.
- * If neither is deliverable, there is no email on file.
+ * (institutionalEmail(username)) is the address auth already uses for the
+ * account. If neither is deliverable, there is no email on file.
  */
 export function chooseOtpEmail(
   profileEmail: string | null | undefined,
@@ -37,13 +61,9 @@ export function chooseOtpEmail(
 ): string | null {
   // The stored mailbox wins over a login address derived from the username.
   // Faculty usernames are firstname.lastname, which is not a mailbox.
-  const storedReal = String(realEmail ?? "")
-    .trim()
-    .toLowerCase();
+  const storedReal = canonicalStoredEmail(realEmail, username);
   if (isDeliverableEmail(storedReal)) return storedReal;
-  const profile = String(profileEmail ?? "")
-    .trim()
-    .toLowerCase();
+  const profile = canonicalStoredEmail(profileEmail, username);
   if (isDeliverableEmail(profile)) return profile;
   const campus = institutionalEmail(username);
   if (isDeliverableEmail(campus)) return campus;

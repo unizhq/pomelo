@@ -941,7 +941,7 @@ export const signup = async (req: Request, res: Response) => {
         if (role && role !== existing.role) data.role = role;
         const syncedEmail =
           email && isDeliverableEmail(email)
-            ? String(email).trim().toLowerCase()
+            ? chooseOtpEmail(null, username, email) || ""
             : "";
         if (
           syncedEmail &&
@@ -974,7 +974,7 @@ export const signup = async (req: Request, res: Response) => {
 
     const realEmail =
       email && isDeliverableEmail(email)
-        ? String(email).trim().toLowerCase()
+        ? chooseOtpEmail(null, username, email) || ""
         : "";
     const user = await prisma.authCredential.create({
       data: {
@@ -1003,7 +1003,7 @@ export const signup = async (req: Request, res: Response) => {
               {
                 username: user.username,
                 name: user.username,
-                email: email || `${user.username}@rguktong.ac.in`,
+                email: email || institutionalEmail(user.username),
                 department: "GENERAL",
                 designation: "Faculty",
               },
@@ -1013,7 +1013,7 @@ export const signup = async (req: Request, res: Response) => {
             ? axios.put(
                 `${userServiceUrl}/admin/student/${user.username}`,
                 {
-                  email: email || `${user.username}@rguktong.ac.in`,
+                  email: email || institutionalEmail(user.username),
                 },
                 { headers: { "x-internal-secret": SECRET }, timeout: 5000 },
               )
