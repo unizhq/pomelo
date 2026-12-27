@@ -54,7 +54,11 @@ function studentMetaLine(g: Grievance) {
   return parts.join(" • ");
 }
 
-export default function GrievanceList() {
+export default function GrievanceList({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [loading, setLoading] = useState(true);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
@@ -210,6 +214,7 @@ export default function GrievanceList() {
       id: "student",
       header: "Student Context",
       primary: true,
+      width: readOnly ? 240 : undefined,
       cell: (g) => (
         <span>
           <span className="block font-semibold text-head">
@@ -223,7 +228,13 @@ export default function GrievanceList() {
           {!g.isAnonymous && g.studentEmail ? (
             <span className="mt-0.5 block text-caption text-text-2">{g.studentEmail}</span>
           ) : null}
-          <span className="mt-2 flex sm:hidden">{renderActions(g)}</span>
+          {readOnly ? (
+            <span className="mt-2 block whitespace-pre-wrap break-words text-dense font-normal text-text-2 sm:hidden">
+              {g.description}
+            </span>
+          ) : (
+            <span className="mt-2 flex sm:hidden">{renderActions(g)}</span>
+          )}
         </span>
       ),
     },
@@ -243,14 +254,28 @@ export default function GrievanceList() {
     {
       id: "statement",
       header: "Statement",
+      // View only has no detail screen, so the full text wraps in the cell.
+      grow: readOnly,
+      clip: !readOnly,
+      width: readOnly ? 280 : undefined,
       cell: (g) => (
-        <span className="line-clamp-2 max-w-xs text-dense text-text-2">"{g.description}"</span>
+        <span
+          className={cn(
+            "text-dense text-text-2",
+            readOnly
+              ? "block whitespace-pre-wrap break-words"
+              : "line-clamp-2 max-w-xs",
+          )}
+        >
+          "{g.description}"
+        </span>
       ),
     },
     {
       id: "when",
       header: "Temporal Log",
       meta: true,
+      width: readOnly ? 200 : undefined,
       cell: (g) => (
         <span className="tabular-nums text-dense text-text">
           {new Date(g.createdAt).toLocaleDateString()}{" "}
@@ -261,19 +286,26 @@ export default function GrievanceList() {
         </span>
       ),
     },
-    {
+  ];
+
+  if (!readOnly) {
+    columns.push({
       id: "actions",
       header: "Action",
       label: "Action",
       cell: (g) => <span className="hidden sm:flex">{renderActions(g)}</span>,
-    },
-  ];
+    });
+  }
 
   return (
     <div className={cn(adminPageWrapClass, "pb-16")}>
       <PageHeader
         title="Student Grievances"
-        meta="Official dashboard for monitoring and addressing institutional feedback."
+        meta={
+          readOnly
+            ? "Grievances submitted by students. View only."
+            : "Official dashboard for monitoring and addressing institutional feedback."
+        }
         action={
           <Button type="button" variant="outline" onClick={fetchGrievances}>
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
@@ -323,16 +355,18 @@ export default function GrievanceList() {
             onChange={setFilterCategory}
             className="min-w-0 flex-1"
           />
-          <Button
-            type="button"
-            variant="destructive"
-            size="compact"
-            onClick={handleDeleteAll}
-            disabled={grievances.length === 0}
-          >
-            <Trash2 size={16} />
-            Clear all
-          </Button>
+          {!readOnly ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="compact"
+              onClick={handleDeleteAll}
+              disabled={grievances.length === 0}
+            >
+              <Trash2 size={16} />
+              Clear all
+            </Button>
+          ) : null}
         </div>
       </div>
 

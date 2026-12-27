@@ -119,14 +119,20 @@ const MaintenanceGuard = ({ children }: { children: ReactElement }) => {
   return children;
 };
 
-const AuthRedirect = () => {
+// Reads the session when the route renders. Deciding this in the route table
+// goes stale: App does not re-render on navigation, so logout showed nothing.
+const RootRoute = () => {
   const studentToken = localStorage.getItem("student_token");
   const adminToken = localStorage.getItem("admin_token");
   const facultyToken = localStorage.getItem("faculty_token");
   if (adminToken) return <Navigate to="/admin" replace />;
   if (facultyToken) return <Navigate to="/faculty" replace />;
   if (studentToken) return <Navigate to="/student" replace />;
-  return <Navigate to="/" replace />;
+  return (
+    <PageTransition>
+      <Home />
+    </PageTransition>
+  );
 };
 
 import { usePushNavigation } from "./hooks/usePushNavigation";
@@ -158,15 +164,7 @@ export default function App() {
             path="/"
             element={
               <MaintenanceGuard>
-                {localStorage.getItem("admin_token") ||
-                localStorage.getItem("student_token") ||
-                localStorage.getItem("faculty_token") ? (
-                  <AuthRedirect />
-                ) : (
-                  <PageTransition>
-                    <Home />
-                  </PageTransition>
-                )}
+                <RootRoute />
               </MaintenanceGuard>
             }
           />
