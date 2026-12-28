@@ -255,6 +255,129 @@ router.delete("/databases/:database/rows", async (req, res, next) => {
   }
 });
 
+const MAX_BULK_ROWS = 500;
+const MAX_EXPORT_ROWS = 10_000;
+
+function bulkList(value: unknown, label: string): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new DbAdminError(400, `Choose at least one ${label}.`);
+  }
+  if (value.length > MAX_BULK_ROWS) {
+    throw new DbAdminError(400, `Change at most ${MAX_BULK_ROWS} rows at once.`);
+  }
+  return value.map((item) => asRecord(item, label));
+}
+
+// One transaction: either every row changes or none does. Each row gets its own
+// history entry, so any of them can be undone on its own.
+router.post("/databases/:database/rows/bulk", async (req, res, next) => {
+  try {
+    const id = databaseId(req.params.database);
+    const schema = requireText(req.body?.schema, "group of tables");
+    const table = requireText(req.body?.table, "table");
+    if (isAuditTable(schema, table)) {
+      throw new DbAdminError(400, "The history tables cannot be edited. They only grow.");
+    }
+    const action = String(req.body?.action || "");
+    if (action !== "insert" && action !== "update" && action !== "delete") {
+      throw new DbAdminError(400, "That bulk action is not supported.");
+    }
+    if (action === "delete" && !confirmationSatisfied("DELETE", req.body?.confirm)) {
+      throw new DbAdminError(428, "Type DELETE to confirm removing these rows.", "DELETE");
+    }
+    // insert: rows of values. update: rows of {primaryKey, values}. delete: keys.
+    const items = bulkList(action === "delete" ? req.body?.keys : req.body?.rows, "row");
+
+    await withClient(id, "write", async (client) => {
+      const columns = await listColumns(client, schema, table);
+      const casts = castsFor(columns);
+      for (const [index, item] of items.entries()) {
+        try {
+          let primaryKey: Record<string, unknown> | null =
+            action === "update" ? asRecord(item.primaryKey, "row key") : item;
+          let before: Record<string, unknown> | null = null;
+          let after: Record<string, unknown> | null = null;
+          let statement;
+          if (action === "insert") {
+            statement = buildInsert(schema, table, coerceValues(columns, item, "insert"), casts);
+            const rows = await queryRows<Record<string, unknown>>(client, statement.text, statement.values);
+            after = serializeRow(rows[0] || {});
+            primaryKey = primaryKeyFrom(columns, after);
+          } else {
+            const key = primaryKey as Record<string, unknown>;
+            before = await lockRow(client, schema, table, key);
+            if (action === "update") {
+              const values = coerceValues(columns, asRecord(item.values, "row"), "update");
+              statement = buildUpdate(schema, table, values, key, casts);
+              const rows = await queryRows<Record<string, unknown>>(client, statement.text, statement.values);
+              after = serializeRow(rows[0] || {});
+            } else {
+              statement = buildDelete(schema, table, key);
+              await client.query(statement.text, statement.values);
+            }
+          }
+          await insertChange(client, {
+            actor: actorOf(req),
+            database: id,
+            schema,
+            table,
+            primaryKey,
+            action,
+            before,
+            after,
+            sql: statement.text,
+            undoable: action === "insert" ? primaryKey !== null : true,
+          });
+        } catch (error) {
+          if (error instanceof DbAdminError) {
+            throw new DbAdminError(error.status, `Row ${index + 1}: ${error.message}`);
+          }
+          throw error;
+        }
+      }
+    });
+    res.json({ success: true, count: items.length, message: "The rows were changed." });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/databases/:database/export", async (req, res, next) => {
+  try {
+    const id = databaseId(req.params.database);
+    const schema = requireText(req.query.schema, "group of tables");
+    const table = requireText(req.query.table, "table");
+    const sortColumn = String(req.query.sort || "");
+    const direction = String(req.query.direction || "asc").toLowerCase() === "desc" ? "desc" : "asc";
+    const filters = collectFilters({ filters: req.query.filters });
+    const payload = await withClient(id, "read", async (client) => {
+      const columns = await listColumns(client, schema, table);
+      const built = buildRowSelect({
+        schema,
+        table,
+        columns: columns.map((column) => ({ name: column.name, dataType: column.dataType })),
+        search: String(req.query.search || ""),
+        filters,
+        sort: sortColumn ? { column: sortColumn, direction } : undefined,
+        limit: 1,
+        offset: 0,
+      });
+      // Same query as the grid, with the export cap in place of one page.
+      const values = [...built.rows.values.slice(0, -2), MAX_EXPORT_ROWS, 0];
+      const rows = await queryRows<Record<string, unknown>>(client, built.rows.text, values);
+      const count = await queryRows<{ total: number }>(client, built.count.text, built.count.values);
+      return {
+        columns: columns.map((column) => column.name),
+        rows: rows.map((row) => serializeRow(row)),
+        total: count[0]?.total ?? 0,
+      };
+    });
+    res.json({ success: true, ...payload });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/databases/:database/sql", async (req, res, next) => {
   try {
     const id = databaseId(req.params.database);

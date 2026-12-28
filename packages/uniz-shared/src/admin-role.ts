@@ -82,6 +82,9 @@ export function normalizeRoleToken(value?: string | null): string {
     .toLowerCase();
 }
 
+export const WEBADMIN_PROTECTED_MESSAGE =
+  "The webadmin account cannot be deleted, suspended or demoted";
+
 /** The credential username is exactly webadmin, never the mailbox string. */
 export function isCanonicalWebadminUsername(username?: string | null): boolean {
   return normalizeRoleToken(username) === "webadmin";

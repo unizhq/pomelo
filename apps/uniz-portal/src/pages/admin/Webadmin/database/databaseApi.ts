@@ -53,7 +53,7 @@ export interface TableSummary {
   estimatedRows: number | null;
 }
 
-export type FilterOp = "eq" | "contains" | "isnull" | "gt" | "lt";
+export type FilterOp = "eq" | "ne" | "contains" | "isnull" | "notnull" | "gt" | "lt";
 
 export interface RowFilter {
   column: string;
@@ -207,4 +207,41 @@ export function listHistory(
 
 export function undoChange(databaseId: string, changeId: string): Promise<{ message: string }> {
   return dbFetch(`/databases/${databaseId}/history/${changeId}/undo`, { method: "POST", body: "{}" });
+}
+
+export const MAX_BULK_ROWS = 500;
+
+export function bulkRows(
+  databaseId: string,
+  body: { schema: string; table: string } & (
+    | { action: "insert"; rows: Record<string, unknown>[] }
+    | { action: "update"; rows: { primaryKey: Record<string, unknown>; values: Record<string, unknown> }[] }
+    | { action: "delete"; keys: Record<string, unknown>[]; confirm: "DELETE" }
+  ),
+): Promise<{ count: number; message: string }> {
+  return dbFetch(`/databases/${databaseId}/rows/bulk`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function exportRows(
+  databaseId: string,
+  query: {
+    schema: string;
+    table: string;
+    search?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    filters?: RowFilter[];
+  },
+): Promise<{ columns: string[]; rows: Record<string, unknown>[]; total: number }> {
+  const params = new URLSearchParams({ schema: query.schema, table: query.table });
+  if (query.search) params.set("search", query.search);
+  if (query.sort) params.set("sort", query.sort);
+  if (query.direction) params.set("direction", query.direction);
+  if (query.filters?.length) {
+    params.set(
+      "filters",
+      JSON.stringify(query.filters.map((f) => ({ column: f.column, op: f.op, value: f.value ?? "" }))),
+    );
+  }
+  return dbFetch(`/databases/${databaseId}/export?${params.toString()}`);
 }

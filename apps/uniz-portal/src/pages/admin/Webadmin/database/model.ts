@@ -23,7 +23,9 @@ export interface GridFilter {
 const OP_LABEL: Record<FilterOp, string> = {
   eq: "equals",
   contains: "contains",
+  ne: "is not",
   isnull: "is null",
+  notnull: "is not null",
   gt: "greater than",
   lt: "less than",
 };
@@ -52,7 +54,7 @@ export function typeLabel(column: ColumnInfo): string {
 }
 
 export function filterLabel(filter: Pick<GridFilter, "column" | "op" | "value">): string {
-  if (filter.op === "isnull") return `${filter.column} is null`;
+  if (filter.op === "isnull" || filter.op === "notnull") return `${filter.column} ${OP_LABEL[filter.op]}`;
   return `${filter.column} ${OP_LABEL[filter.op]} ${filter.value}`;
 }
 

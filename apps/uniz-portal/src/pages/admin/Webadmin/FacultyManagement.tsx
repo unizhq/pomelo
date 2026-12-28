@@ -18,7 +18,6 @@ import {
   Pencil,
   BookOpen,
   Calendar,
-  Camera,
   UserPlus,
 } from "lucide-react";
 import {
@@ -35,13 +34,6 @@ import { cn } from "@/utils/cn";
 import { formatRoleLabel } from "@/utils/displayText";
 import { useRecoilState } from "recoil";
 import { facultyAtom } from "../../../store/atoms";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-} from "@/components/ui/alert-dialog";
 import { Table } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -103,6 +95,8 @@ const isWebadminRole = () => {
 };
 
 import FacultyExcelImport from "./FacultyExcelImport";
+import FacultyFormDialog from "./FacultyFormDialog";
+import NewLoginDialog, { type NewLogin } from "./NewLoginDialog";
 
 export default function FacultyManagement({
   deptRestrict,
@@ -136,6 +130,7 @@ export default function FacultyManagement({
     profileUrl: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newLogin, setNewLogin] = useState<NewLogin | null>(null);
 
   /* ─── Bulk-mode state ─── */
   const [selectedUsernames, setSelectedUsernames] = useState<Set<string>>(
@@ -157,7 +152,6 @@ export default function FacultyManagement({
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   /* ─── Fetch ─── */
   const fetchFaculty = async (forceLoading = false) => {
@@ -244,6 +238,13 @@ export default function FacultyManagement({
           `Faculty ${editMode ? "updated" : "created"} successfully`,
         );
         setShowModal(false);
+        if (!editMode && data.temporaryPassword) {
+          setNewLogin({
+            name: formData.name,
+            username: formData.username,
+            password: data.temporaryPassword,
+          });
+        }
         fetchFaculty();
       } else toast.error(data.message || "Operation failed");
     } catch {
@@ -964,30 +965,34 @@ export default function FacultyManagement({
                           icon: Pencil,
                           onSelect: () => openEdit(member),
                         },
-                        {
-                          id: "suspend",
-                          label: member.is_suspended ? "Reinstate" : "Suspend",
-                          confirm: {
-                            title: member.is_suspended ? "Reinstate this account?" : "Suspend this account?",
-                            body: member.is_suspended
-                              ? `${member.Name || member.Username} will be able to sign in again.`
-                              : `${member.Name || member.Username} will not be able to sign in until reinstated.`,
-                            confirmLabel: member.is_suspended ? "Reinstate" : "Suspend",
-                          },
-                          onSelect: () => handleSuspend(member.Username, member.is_suspended),
-                        },
-                        {
-                          id: "delete",
-                          label: "Delete",
-                          icon: Trash2,
-                          destructive: true,
-                          confirm: {
-                            title: "Delete this staff account?",
-                            body: `Permanently delete ${member.Name || member.Username}? This cannot be undone.`,
-                            confirmLabel: "Delete",
-                          },
-                          onSelect: () => handleDelete(member.Username),
-                        },
+                        ...(String(member.Username).toLowerCase() === "webadmin"
+                          ? []
+                          : [
+                            {
+                              id: "suspend",
+                              label: member.is_suspended ? "Reinstate" : "Suspend",
+                              confirm: {
+                                title: member.is_suspended ? "Reinstate this account?" : "Suspend this account?",
+                                body: member.is_suspended
+                                  ? `${member.Name || member.Username} will be able to sign in again.`
+                                  : `${member.Name || member.Username} will not be able to sign in until reinstated.`,
+                                confirmLabel: member.is_suspended ? "Reinstate" : "Suspend",
+                              },
+                              onSelect: () => handleSuspend(member.Username, member.is_suspended),
+                            },
+                            {
+                              id: "delete",
+                              label: "Delete",
+                              icon: Trash2,
+                              destructive: true,
+                              confirm: {
+                                title: "Delete this staff account?",
+                                body: `Permanently delete ${member.Name || member.Username}? This cannot be undone.`,
+                                confirmLabel: "Delete",
+                              },
+                              onSelect: () => handleDelete(member.Username),
+                            },
+                            ]),
                       ]}
                     />
                   ),
@@ -996,239 +1001,22 @@ export default function FacultyManagement({
           ]}
         />
 
-      <AlertDialog
+      <FacultyFormDialog
         open={showModal}
-        onOpenChange={(open: boolean) => {
-          if (!open) {
-            setShowModal(false);
-          }
-        }}
-      >
-        <AlertDialogContent
-          className={cn("max-w-xl p-0 overflow-hidden", adminModalShellClass)}
-        >
-          <div className="relative">
-            {/* Close Button */}
-            <button
-              onClick={() => setShowModal(false)}
-              className="absolute top-5 right-5 p-2 text-text-3 hover:text-text hover:bg-surface-2 rounded-md transition-[color,background-color,border-color,opacity,transform,box-shadow] z-10"
-            >
-              <X size={20} />
-            </button>
+        editMode={editMode}
+        value={formData}
+        onChange={setFormData}
+        onClose={() => setShowModal(false)}
+        onSubmit={handleSubmit}
+        submitting={isSubmitting}
+        uploading={isUploading}
+        onPhoto={handleImageUpload}
+        departments={DEPARTMENTS}
+        deptRestrict={deptRestrict}
+        webadmin={isWebadminRole()}
+      />
+      <NewLoginDialog login={newLogin} onClose={() => setNewLogin(null)} />
 
-            <AlertDialogHeader className="p-8 pb-4 flex flex-col items-center text-center gap-2">
-              <div className="relative mb-3 group">
-                <div className="w-24 h-24 rounded-full bg-surface-2 border border-dashed border-border-strong flex items-center justify-center overflow-hidden relative">
-                  {formData.profileUrl ? (
-                    <img
-                      src={formData.profileUrl}
-                      alt="Preview"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center text-text-3">
-                      <Users size={28} />
-                      <span className="text-caption font-medium tracking-tight mt-1">
-                        No Photo
-                      </span>
-                    </div>
-                  )}
-                  {isUploading && (
-                    <div className="absolute inset-0 bg-white/80  flex items-center justify-center">
-                      <Loader2 className="animate-spin text-text w-5 h-5" />
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-surface bg-primary text-primary-foreground hover:bg-primary-hover"
-                >
-                  <Camera size={14} />
-                </button>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  className="hidden"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                />
-              </div>
-              <AlertDialogTitle className={adminModalTitleClass}>
-                {editMode ? "Institutional Update" : "Faculty Onboarding"}
-              </AlertDialogTitle>
-              <AlertDialogDescription className={adminModalDescClass}>
-                {editMode
-                  ? "Modify professional credentials and access level."
-                  : "Create a new entry in the high-performance registry."}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-
-            <form onSubmit={handleSubmit} className="px-8 pb-8 space-y-6">
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className={adminLabelClass}>
-                      Personnel ID / Username
-                    </label>
-                    <input
-                      required
-                      disabled={editMode}
-                      value={formData.username}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          username: e.target.value.toLowerCase(),
-                        })
-                      }
-                      className={adminInputClass}
-                      placeholder="e.g. jdoe"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className={adminLabelClass}>Legal Full Name</label>
-                    <input
-                      required
-                      value={formData.name}
-                      onChange={(e) =>
-                        setFormData({ ...formData, name: e.target.value })
-                      }
-                      className={adminInputClass}
-                      placeholder="e.g. Dr. John Wick"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className={adminLabelClass}>University Email</label>
-                  <input
-                    required
-                    type="email"
-                    disabled={editMode && !isWebadminRole()}
-                    value={formData.email}
-                    onChange={(e) =>
-                      setFormData({ ...formData, email: e.target.value })
-                    }
-                    className={adminInputClass}
-                    placeholder="personnel@rguktong.ac.in"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  {!deptRestrict && (
-                    <div className="space-y-2">
-                      <label className={adminLabelClass}>Department</label>
-                      <select
-                        value={formData.department}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            department: e.target.value,
-                          })
-                        }
-                        className={adminSelectClass}
-                      >
-                        {DEPARTMENTS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div className="space-y-2">
-                    <label className={adminLabelClass}>System Privileges</label>
-                    <div className="flex flex-col gap-2">
-                      <select
-                        value={
-                          ROLES.includes(formData.role)
-                            ? formData.role
-                            : "OTHER"
-                        }
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFormData({
-                            ...formData,
-                            role: val === "OTHER" ? "" : val,
-                          });
-                        }}
-                        className={adminSelectClass}
-                      >
-                        {ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {r === "OTHER"
-                              ? "Other (custom)"
-                              : formatRoleLabel(r)}
-                          </option>
-                        ))}
-                      </select>
-                      {(formData.role === "" ||
-                        !ROLES.includes(formData.role)) && (
-                        <input
-                          required
-                          value={formData.role}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              role: e.target.value.toLowerCase(),
-                            })
-                          }
-                          className={adminInputClass}
-                          placeholder="Type custom role (e.g. registrar)"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className={adminLabelClass}>
-                    Professional Designation
-                  </label>
-                  <input
-                    required
-                    value={formData.designation}
-                    onChange={(e) =>
-                      setFormData({ ...formData, designation: e.target.value })
-                    }
-                    className={adminInputClass}
-                    placeholder="e.g. Senior Lecturer / Head of Dept"
-                  />
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className={cn(adminGhostButtonClass, "flex-1")}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className={cn(adminPrimaryButtonClass, "flex-[2]")}
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="animate-spin w-4 h-4" />
-                  ) : editMode ? (
-                    <CheckCircle2 size={16} />
-                  ) : (
-                    <UserPlus size={16} />
-                  )}
-                  {isSubmitting
-                    ? "Processing…"
-                    : editMode
-                      ? "Update Registry"
-                      : "Onboard Faculty"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
       {/* ─── Bio View Modal ─── */}
       {showViewModal && selectedFaculty && (
         <div

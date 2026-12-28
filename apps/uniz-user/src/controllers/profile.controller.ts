@@ -7,9 +7,12 @@ import axios from "axios";
 import { redis } from "../utils/redis.util";
 import { randomUUID } from "crypto";
 import { resolveHodBranch } from "../utils/hod.util";
+import { generateTemporaryPassword } from "../utils/temporary-password";
 import { hodProfileViewDenied } from "../utils/hod-profile-access";
 import {
   institutionalEmail,
+  isCanonicalWebadminUsername,
+  WEBADMIN_PROTECTED_MESSAGE,
   resolveStudentBranch,
   sanitizeLog,
   webadminAssignmentRejection,
@@ -1318,25 +1321,22 @@ export const createFacultyProfile = async (
     });
     // Sync with Auth Service
     const SECRET = (process.env.INTERNAL_SECRET || "uniz-core").trim();
-    const defaultPassword = `${username.toLowerCase()}@rguktong`;
+    const temporaryPassword = generateTemporaryPassword();
 
     try {
       await axios.post(
         `${AUTH_SERVICE_URL}/signup`,
         {
           username: username,
-          password: defaultPassword,
+          password: temporaryPassword,
           role: req.body.role || "teacher",
           email: email,
+          mustChangePassword: true,
         },
         {
           headers: { "x-internal-secret": SECRET },
-          timeout: 5000,
+          timeout: 10000,
         },
-      );
-      console.log(
-        "[USER] Successfully synced auth for faculty: %s",
-        sanitizeLog(username),
       );
     } catch (authErr: any) {
       console.error(
@@ -1344,11 +1344,19 @@ export const createFacultyProfile = async (
         sanitizeLog(username),
         sanitizeLog(authErr.message),
       );
+      // A profile without a login cannot be used, and blocks a retry.
+      await prisma.facultyProfile.delete({ where: { id: profile.id } });
+      return res.status(502).json({
+        code: ErrorCode.INTERNAL_SERVER_ERROR,
+        message: "Could not create the login, so nothing was saved. Try again.",
+      });
     }
 
-    return res
-      .status(201)
-      .json({ success: true, faculty: mapFacultyProfile(profile) });
+    return res.status(201).json({
+      success: true,
+      faculty: mapFacultyProfile(profile),
+      temporaryPassword,
+    });
   } catch (e: any) {
     if (e.code === "P2002") {
       return res.status(409).json({
@@ -1584,6 +1592,13 @@ export const toggleUserSuspension = async (
     return res.status(400).json({
       code: ErrorCode.VALIDATION_ERROR,
       message: "Suspension status (suspended) is required",
+    });
+  }
+
+  if (suspended && isCanonicalWebadminUsername(targetUsername)) {
+    return res.status(403).json({
+      code: ErrorCode.AUTH_FORBIDDEN,
+      message: WEBADMIN_PROTECTED_MESSAGE,
     });
   }
 
@@ -1913,6 +1928,12 @@ export const deleteFacultyProfile = async (
 ) => {
   const user = req.user;
   const username = req.params.username.toLowerCase();
+  if (isCanonicalWebadminUsername(username)) {
+    return res.status(403).json({
+      code: ErrorCode.AUTH_FORBIDDEN,
+      message: WEBADMIN_PROTECTED_MESSAGE,
+    });
+  }
 
   const adminRoles = [
     UserRole.WEBADMIN,
@@ -2737,7 +2758,9 @@ export const bulkDeleteFaculty = async (
         continue;
       }
 
-      const blocked = staffChangeBlocked(user, existing);
+      const blocked = isCanonicalWebadminUsername(existing.username)
+        ? WEBADMIN_PROTECTED_MESSAGE
+        : staffChangeBlocked(user, existing);
       if (blocked) {
         results.push({ username, status: "error", reason: blocked });
         continue;

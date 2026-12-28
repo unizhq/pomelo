@@ -21,7 +21,9 @@ async function main() {
 
   // 1. Clean old data
   try {
-    await prisma.authCredential.deleteMany();
+    await prisma.authCredential.deleteMany({
+      where: { username: { not: "webadmin" } },
+    });
     await prisma.otpLog.deleteMany();
     console.log("Deleted old auth data.");
   } catch (e) {

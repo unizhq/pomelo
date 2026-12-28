@@ -21,7 +21,9 @@ async function main() {
   try {
     await prisma.studentProfile.deleteMany();
     await prisma.facultyProfile.deleteMany();
-    await prisma.adminProfile.deleteMany();
+    await prisma.adminProfile.deleteMany({
+      where: { username: { not: "webadmin" } },
+    });
     await prisma.banner.deleteMany();
     console.log(" Deleted old user data.");
   } catch (e) {

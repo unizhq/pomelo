@@ -107,3 +107,22 @@ test("staff changes: only webadmin grants or edits admin roles", () => {
 
   assert.equal(staffChangeBlocked(webadmin, dean, { role: "director" }), null);
 });
+
+test("nobody can demote or rename the webadmin account", () => {
+  const webadmin = {
+    role: "webadmin",
+    username: "webadmin",
+    email: "webadmin@rguktong.ac.in",
+  };
+  const target = { username: "webadmin", role: "webadmin" };
+  const { staffChangeBlocked } = require("../dist/utils/staff-access");
+  assert.match(
+    staffChangeBlocked(webadmin, target, { role: "teacher" }),
+    /cannot be deleted/,
+  );
+  assert.match(
+    staffChangeBlocked(webadmin, target, { username: "other" }),
+    /cannot be deleted/,
+  );
+  assert.equal(staffChangeBlocked(webadmin, target, {}), null);
+});
