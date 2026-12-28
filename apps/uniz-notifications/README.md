@@ -5,7 +5,7 @@ Unified communications service handling Web Push notifications, user inbox alert
 ## Architecture Overview
 
 - **Runtime:** Node.js + TypeScript + Express (`PORT=3007`)
-- **Web Push:** `web-push` (VAPID key advertisement on `GET /`, subscription management via `push.routes.ts`)
+- **Web Push:** `web-push` (VAPID key advertisement on `GET /`, subscription management via `push.routes.ts`) Key generation and rotation: [VAPID_KEYS.md](../../docs/ops/VAPID_KEYS.md).
 - **Inbox & Worker:** Redis (`ioredis`) background notification worker (`src/worker/notification.worker.ts`) backed by Prisma (`prisma@^6.4.1`, PostgreSQL)
 - **Email Consolidation:** Serves `POST /send` (gateway rewrites `/api/v1/mail/*` → `uniz-notifications`) using `@aws-sdk/client-sesv2` / `@aws-sdk/client-ses` and `nodemailer` with `@uniz/shared` HTML templates
 

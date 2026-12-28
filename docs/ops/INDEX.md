@@ -12,6 +12,7 @@ Single-VPS + Cloudflare Pages (free) production.
 | Backups / restore | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) |
 | Database editor / Adminer | [adminer.md](adminer.md) |
 | Vault | [SECRETS.md](SECRETS.md) · `scripts/secrets-onboard.sh` · `npm run vault:vps:status` |
+| Web Push keys | [VAPID_KEYS.md](VAPID_KEYS.md) |
 | Cloudflared pods | [cloudflared-pods.md](cloudflared-pods.md) (in-cluster connectors parked) |
 | Observability | See below (Netdata + Uptime Kuma via SSH tunnel) |
 | Infra overview | [infra/README.md](../../infra/README.md) |

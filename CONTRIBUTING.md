@@ -19,9 +19,9 @@ UniZ is a **microservices monorepo**:
 | Tool | Version |
 |------|---------|
 | Git | any recent |
-| Node.js | **20+** (LTS) |
+| Node.js | **20** (see `.nvmrc`) |
 | Docker | Postgres 17 + Redis via Compose |
-| npm | bundled with Node |
+| npm | 10, bundled with Node 20 (npm 11 rejects the lockfile in `npm ci`) |
 
 See [docs/local/LOCAL_SETUP.md](./docs/local/LOCAL_SETUP.md) for macOS, Linux, WSL2, and Windows notes.
 
@@ -78,11 +78,14 @@ pull requests.
 
 ```bash
 npm run build:shared
+npm test
+npm run typecheck
+npm run lint
 npm run ci:build          # backend services
 npm run build -w uniz     # portal
 ```
 
-CI runs the same builds on every pull request to `main`.
+CI runs these checks on every pull request to `main` or `staging`.
 
 ### Production deploy (automatic)
 
