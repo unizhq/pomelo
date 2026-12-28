@@ -22,7 +22,20 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, type TableColumn } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/tile";
 import { Tabs } from "@/components/ui/tabs";
-import { adminInputClass, adminPageWrapClass } from "../../../components/admin/admin-ui";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import {
+  adminInputClass,
+  adminPageWrapClass,
+  adminTextareaClass,
+} from "../../../components/admin/admin-ui";
 import { cn } from "../../../utils/cn";
 
 interface Grievance {
@@ -39,6 +52,8 @@ interface Grievance {
   isAnonymous: boolean;
   status: "Pending" | "Resolved" | "In Progress";
   createdAt: string;
+  resolution?: string | null;
+  resolvedBy?: string | null;
 }
 
 function studentDisplayName(g: Grievance) {
@@ -54,14 +69,25 @@ function studentMetaLine(g: Grievance) {
   return parts.join(" • ");
 }
 
+function resolutionNote(g: Grievance) {
+  if (!g.resolution) return null;
+  return (
+    <span className="mt-2 block whitespace-pre-wrap break-words text-dense font-normal text-text">
+      Note{g.resolvedBy ? ` from ${g.resolvedBy}` : ""}: {g.resolution}
+    </span>
+  );
+}
+
 export default function GrievanceList({
-  readOnly = false,
+  canDelete = true,
 }: {
-  readOnly?: boolean;
+  canDelete?: boolean;
 }) {
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [loading, setLoading] = useState(true);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [resolveTarget, setResolveTarget] = useState<Grievance | null>(null);
+  const [note, setNote] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState("All");
 
@@ -82,14 +108,12 @@ export default function GrievanceList({
     fetchGrievances();
   }, [fetchGrievances]);
 
-  const handleResolve = async (id: string) => {
-    if (
-      !window.confirm(
-        "Mark this grievance as resolved? Verified students will receive an email update.",
-      )
-    ) {
-      return;
-    }
+  const openResolve = (g: Grievance) => {
+    setNote("");
+    setResolveTarget(g);
+  };
+
+  const handleResolve = async (id: string, resolution: string) => {
     setResolvingId(id);
     try {
       const token =
@@ -99,7 +123,9 @@ export default function GrievanceList({
         method: "PATCH",
         headers: {
           Authorization: `Bearer ${(token || "").replace(/^"|"$/g, "")}`,
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify({ resolution }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -108,6 +134,7 @@ export default function GrievanceList({
       toast.success(
         data.message || "Grievance marked as resolved.",
       );
+      setResolveTarget(null);
       fetchGrievances();
     } catch (error: any) {
       toast.error(error.message || "Failed to resolve grievance");
@@ -178,26 +205,28 @@ export default function GrievanceList({
           variant="outline"
           onClick={(e) => {
             e.stopPropagation();
-            handleResolve(g.id);
+            openResolve(g);
           }}
           disabled={resolvingId === g.id}
         >
           <CheckCircle2 size={16} />
-          {resolvingId === g.id ? "..." : "Resolve"}
+          Resolve
         </Button>
       ) : null}
-      <Button
-        type="button"
-        size="icon"
-        variant="destructive"
-        aria-label="Delete grievance"
-        onClick={(e) => {
-          e.stopPropagation();
-          handleDelete(g.id);
-        }}
-      >
-        <Trash2 size={16} />
-      </Button>
+      {canDelete ? (
+        <Button
+          type="button"
+          size="icon"
+          variant="destructive"
+          aria-label="Delete grievance"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDelete(g.id);
+          }}
+        >
+          <Trash2 size={16} />
+        </Button>
+      ) : null}
     </span>
   );
 
@@ -206,7 +235,7 @@ export default function GrievanceList({
       id: "student",
       header: "Student Context",
       primary: true,
-      width: readOnly ? 240 : undefined,
+      width: canDelete ? undefined : 240,
       cell: (g) => (
         <span>
           <span className="block font-semibold text-head">
@@ -220,13 +249,13 @@ export default function GrievanceList({
           {!g.isAnonymous && g.studentEmail ? (
             <span className="mt-0.5 block text-caption text-text-2">{g.studentEmail}</span>
           ) : null}
-          {readOnly ? (
+          {canDelete ? null : (
             <span className="mt-2 block whitespace-pre-wrap break-words text-dense font-normal text-text-2 sm:hidden">
               {g.description}
             </span>
-          ) : (
-            <span className="mt-2 flex sm:hidden">{renderActions(g)}</span>
           )}
+          <span className="sm:hidden">{resolutionNote(g)}</span>
+          <span className="mt-2 flex sm:hidden">{renderActions(g)}</span>
         </span>
       ),
     },
@@ -246,20 +275,23 @@ export default function GrievanceList({
     {
       id: "statement",
       header: "Statement",
-      // View only has no detail screen, so the full text wraps in the cell.
-      grow: readOnly,
-      clip: !readOnly,
-      width: readOnly ? 280 : undefined,
+      // Webadmin reads the full text before writing a note, so it wraps.
+      grow: !canDelete,
+      clip: canDelete,
+      width: canDelete ? undefined : 280,
       cell: (g) => (
-        <span
-          className={cn(
-            "text-dense text-text-2",
-            readOnly
-              ? "block whitespace-pre-wrap break-words"
-              : "line-clamp-2 max-w-xs",
-          )}
-        >
-          "{g.description}"
+        <span className="block">
+          <span
+            className={cn(
+              "text-dense text-text-2",
+              canDelete
+                ? "line-clamp-2 max-w-xs"
+                : "block whitespace-pre-wrap break-words",
+            )}
+          >
+            "{g.description}"
+          </span>
+          {resolutionNote(g)}
         </span>
       ),
     },
@@ -267,7 +299,7 @@ export default function GrievanceList({
       id: "when",
       header: "Temporal Log",
       meta: true,
-      width: readOnly ? 200 : undefined,
+      width: canDelete ? undefined : 200,
       cell: (g) => (
         <span className="tabular-nums text-dense text-text">
           {new Date(g.createdAt).toLocaleDateString()}{" "}
@@ -280,23 +312,21 @@ export default function GrievanceList({
     },
   ];
 
-  if (!readOnly) {
-    columns.push({
-      id: "actions",
-      header: "Action",
-      label: "Action",
-      cell: (g) => <span className="hidden sm:flex">{renderActions(g)}</span>,
-    });
-  }
+  columns.push({
+    id: "actions",
+    header: "Action",
+    label: "Action",
+    cell: (g) => <span className="hidden sm:flex">{renderActions(g)}</span>,
+  });
 
   return (
     <div className={cn(adminPageWrapClass, "pb-16")}>
       <PageHeader
         title="Student Grievances"
         meta={
-          readOnly
-            ? "Grievances submitted by students. View only."
-            : "Official dashboard for monitoring and addressing institutional feedback."
+          canDelete
+            ? "Official dashboard for monitoring and addressing institutional feedback."
+            : "Grievances submitted by students. Resolve each one with a note."
         }
         action={
           <Button type="button" variant="outline" onClick={fetchGrievances}>
@@ -347,7 +377,7 @@ export default function GrievanceList({
             onChange={setFilterCategory}
             className="min-w-0 flex-1"
           />
-          {!readOnly ? (
+          {canDelete ? (
             <Button
               type="button"
               variant="destructive"
@@ -378,6 +408,53 @@ export default function GrievanceList({
           }
         />
       )}
+
+      <AlertDialog
+        open={resolveTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !resolvingId) setResolveTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (resolveTarget && note.trim()) {
+                handleResolve(resolveTarget.id, note.trim());
+              }
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Resolve grievance</AlertDialogTitle>
+              <AlertDialogDescription>
+                {resolveTarget?.isAnonymous
+                  ? "This grievance is anonymous, so no email is sent. The note is saved with the record."
+                  : "The student gets this note by email."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <label className="flex flex-col gap-2 text-dense font-semibold text-head">
+              Resolution note
+              <textarea
+                required
+                rows={4}
+                maxLength={1000}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={adminTextareaClass}
+              />
+            </label>
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" disabled={resolvingId !== null}>
+                Cancel
+              </AlertDialogCancel>
+              <Button type="submit" disabled={!note.trim() || resolvingId !== null}>
+                {resolvingId ? "Resolving..." : "Resolve"}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

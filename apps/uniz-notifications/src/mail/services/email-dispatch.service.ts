@@ -147,6 +147,7 @@ export async function dispatchEmailByType(
         data.studentName,
         data.category,
         data.description ?? "",
+        data.note,
       );
     case "plain_notice": {
       const notice = preparePlainNotice(to, data);
