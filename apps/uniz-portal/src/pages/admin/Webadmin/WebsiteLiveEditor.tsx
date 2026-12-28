@@ -4,9 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Bell,
   ChevronRight,
-  ExternalLink,
   Image as ImageIcon,
-  Link2,
   Loader2,
   Megaphone,
   Plus,
@@ -18,7 +16,8 @@ import {
 import { cn } from "@/utils/cn";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/utils/toast-ref";
-import { LiveEditorChrome } from "@/components/admin/LiveEditorChrome";
+import { WebsiteEntryList } from "./WebsiteEntryList";
+import { blankLike } from "./websiteEntries";
 import {
   adminCardClass,
   adminChipClass,
@@ -36,13 +35,9 @@ type EditorHelpers = {
 
 type WebsiteLiveEditorProps = EditorHelpers & {
   sectionId: string;
-  sectionLabel: string;
   pageKey: string | null;
-  pageLabel: string;
-  sectionDescription: string;
   data: any;
-  loading?: boolean;
-  onRefresh: () => void;
+  updateList: (next: any[]) => void;
 };
 
 function LiveField({
@@ -81,7 +76,7 @@ function LiveField({
           placeholder={placeholder}
           className={cn(
             adminInputClass,
-            "mt-1 border-transparent bg-transparent hover:bg-surface-2 focus:bg-surface focus:border-border-strong px-2 -mx-2",
+            "mt-1",
             mono && "font-mono text-xs",
           )}
         />
@@ -233,8 +228,9 @@ function AnnouncementsEditor({
             </div>
             <button
               type="button"
+              aria-label={`Remove item ${idx + 1}`}
               onClick={() => helpers.deleteArrayItem(["announcements"], idx)}
-              className="p-1.5 text-text-3 hover:text-error hover:bg-tint rounded-lg opacity-0 group-hover:opacity-100 transition-[color,background-color,border-color,opacity,transform,box-shadow]"
+              className="p-1.5 text-text-3 hover:text-error hover:bg-tint rounded-lg transition-[color,background-color,border-color,opacity,transform,box-shadow]"
             >
               <Trash2 size={14} />
             </button>
@@ -294,8 +290,9 @@ function StatsEditor({
           >
             <button
               type="button"
+              aria-label={`Remove item ${idx + 1}`}
               onClick={() => helpers.deleteArrayItem(["stats"], idx)}
-              className="absolute top-2 right-2 p-1 text-text-3 hover:text-error opacity-0 group-hover:opacity-100"
+              className="absolute top-2 right-2 p-1 text-text-3 hover:text-error"
             >
               <Trash2 size={13} />
             </button>
@@ -360,8 +357,9 @@ function ImagesEditor({
             )}
             <button
               type="button"
+              aria-label={`Remove item ${idx + 1}`}
               onClick={() => helpers.deleteArrayItem(["images"], idx)}
-              className="absolute top-1 right-1 rounded-md bg-surface p-1 text-text-3 opacity-0 hover:text-error group-hover:opacity-100"
+              className="absolute top-1 right-1 rounded-md bg-surface p-1 text-text-3 hover:text-error"
             >
               <Trash2 size={12} />
             </button>
@@ -388,131 +386,6 @@ function ImagesEditor({
         onClick={() => helpers.addArrayItem(["images"], "")}
       />
     </SectionBlock>
-  );
-}
-
-function NotificationItemsEditor({
-  items,
-  pathPrefix,
-  helpers,
-  emptyTemplate,
-}: {
-  items: any[];
-  pathPrefix: string[];
-  helpers: EditorHelpers;
-  emptyTemplate: any;
-}) {
-  return (
-    <>
-      {items.map((item, idx) => {
-        const path = [...pathPrefix, idx.toString()];
-        const links: { label: string; url: string | null }[] = item.links ?? [];
-
-        return (
-          <motion.div
-            key={idx}
-            layout
-            className="rounded-xl border border-border bg-surface overflow-hidden group hover:border-border-strong hover:shadow-sm transition-[color,background-color,border-color,opacity,transform,box-shadow]"
-          >
-            <div className="px-4 py-3 border-b border-border bg-surface-2/50 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Bell size={14} className="text-head shrink-0" />
-                <span className="text-caption font-semibold text-text-2 truncate">
-                  {item.title || `Entry ${idx + 1}`}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => helpers.deleteArrayItem(pathPrefix, idx)}
-                className="p-1.5 text-text-3 hover:text-error rounded-lg opacity-0 group-hover:opacity-100"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-            <div className="p-4 space-y-3">
-              <LiveField
-                label="Title"
-                value={item.title ?? ""}
-                onChange={(v) => helpers.updateNestedData([...path, "title"], v)}
-              />
-              <LiveField
-                label="Date"
-                value={item.date ?? ""}
-                onChange={(v) => helpers.updateNestedData([...path, "date"], v)}
-                placeholder="DD-MM-YYYY"
-              />
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-caption font-semibold text-text-3 flex items-center gap-1">
-                    <Link2 size={10} /> Links
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = [...links, { label: "", url: "" }];
-                      helpers.updateNestedData([...path, "links"], next);
-                    }}
-                    className="text-caption font-semibold text-head hover:underline"
-                  >
-                    + Add link
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {links.map((link, linkIdx) => (
-                    <div
-                      key={linkIdx}
-                      className="flex gap-2 items-start p-2 rounded-lg bg-surface-2 border border-border"
-                    >
-                      <div className="flex-1 space-y-2 min-w-0">
-                        <input
-                          type="text"
-                          value={link.label ?? ""}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[linkIdx] = { ...next[linkIdx], label: e.target.value };
-                            helpers.updateNestedData([...path, "links"], next);
-                          }}
-                          placeholder="Link label"
-                          className={cn(adminInputClass, "h-8 text-xs")}
-                        />
-                        <input
-                          type="text"
-                          value={link.url ?? ""}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[linkIdx] = {
-                              ...next[linkIdx],
-                              url: e.target.value || null,
-                            };
-                            helpers.updateNestedData([...path, "links"], next);
-                          }}
-                          placeholder="PDF or page URL"
-                          className={cn(adminInputClass, "h-8 text-xs font-mono")}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = links.filter((_, i) => i !== linkIdx);
-                          helpers.updateNestedData([...path, "links"], next);
-                        }}
-                        className="p-1 text-text-3 hover:text-error mt-1"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        );
-      })}
-      <AddPlaceholder
-        label="Add notification entry"
-        onClick={() => helpers.addArrayItem(pathPrefix, emptyTemplate)}
-      />
-    </>
   );
 }
 
@@ -605,6 +478,7 @@ function GenericLiveForm({
                     <div className="p-4 relative">
                       <button
                         type="button"
+                        aria-label={`Remove item ${idx + 1}`}
                         onClick={() => helpers.deleteArrayItem(pathPrefix, idx)}
                         className="absolute top-3 right-3 p-1.5 text-text-3 hover:text-error hover:bg-tint rounded-lg"
                       >
@@ -625,7 +499,7 @@ function GenericLiveForm({
         })}
         <AddPlaceholder
           label="Add entry"
-          onClick={() => helpers.addArrayItem(pathPrefix, obj[0] ?? {})}
+          onClick={() => helpers.addArrayItem(pathPrefix, blankLike(obj[0] ?? {}))}
         />
       </div>
     );
@@ -736,7 +610,7 @@ function GenericLiveForm({
                   size="compact"
                   onClick={(e) => {
                     e.stopPropagation();
-                    helpers.addArrayItem(currentPath, value[0] ?? {});
+                    helpers.addArrayItem(currentPath, blankLike(value[0] ?? {}));
                   }}
                 >
                   Add
@@ -762,13 +636,9 @@ function GenericLiveForm({
 
 export function WebsiteLiveEditor({
   sectionId,
-  sectionLabel,
   pageKey,
-  pageLabel,
-  sectionDescription,
   data,
-  loading,
-  onRefresh,
+  updateList,
   updateNestedData,
   addArrayItem,
   deleteArrayItem,
@@ -779,12 +649,6 @@ export function WebsiteLiveEditor({
     addArrayItem,
     deleteArrayItem,
     onUpload,
-  };
-
-  const emptyNotification = {
-    title: "",
-    date: "",
-    links: [{ label: "", url: "" }],
   };
 
   const renderBody = () => {
@@ -842,43 +706,14 @@ export function WebsiteLiveEditor({
       );
     }
 
-    if (sectionId === "notifications") {
-      if (Array.isArray(data)) {
-        return (
-          <SectionBlock
-            title={pageLabel}
-            count={data.length}
-            icon={Bell}
-            addLabel="Add entry"
-            onAdd={() => addArrayItem([], data[0] ?? emptyNotification)}
-          >
-            <NotificationItemsEditor
-              items={data}
-              pathPrefix={[]}
-              helpers={helpers}
-              emptyTemplate={emptyNotification}
-            />
-          </SectionBlock>
-        );
-      }
-    }
-
+    // News, careers, tenders and other lists. Keyed so search and the open entry reset per page.
     if (Array.isArray(data)) {
       return (
-        <SectionBlock
-          title={pageLabel}
-          count={data.length}
-          icon={Bell}
-          addLabel="Add entry"
-          onAdd={() => addArrayItem([], data[0] ?? {})}
-        >
-          <NotificationItemsEditor
-            items={data}
-            pathPrefix={[]}
-            helpers={helpers}
-            emptyTemplate={emptyNotification}
-          />
-        </SectionBlock>
+        <WebsiteEntryList
+          key={`${sectionId}/${pageKey}`}
+          entries={data}
+          onChange={(next) => updateList(next)}
+        />
       );
     }
 
@@ -888,21 +723,8 @@ export function WebsiteLiveEditor({
   };
 
   return (
-    <div className="pb-24">
-      <LiveEditorChrome
-        sectionId={sectionId}
-        pageKey={pageKey}
-        sectionLabel={sectionLabel}
-        pageLabel={pageLabel}
-        description={sectionDescription}
-        onRefresh={onRefresh}
-        loading={loading}
-      />
+    <div className="pb-28">
       {renderBody()}
-      <p className="text-center text-caption text-text-3 mt-8 flex items-center justify-center gap-1.5">
-        <ExternalLink size={12} />
-        Edits auto-publish to the live RGUKT landing site
-      </p>
     </div>
   );
 }
