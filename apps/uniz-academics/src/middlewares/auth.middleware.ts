@@ -11,6 +11,7 @@ import {
 import { ErrorCode } from "../shared/error-codes";
 import axios from "axios";
 import { redis } from "../utils/redis.util";
+import { staffDepartment } from "../utils/notify.util";
 
 const SECRET = process.env.JWT_SECURITY_KEY;
 if (!SECRET && process.env.NODE_ENV === "production") {
@@ -151,10 +152,17 @@ export const authMiddleware = async (
     }
     // --------------------------------------
 
-    (req as AuthenticatedRequest).user = {
+    const user = {
       ...parsed.data,
       role: accessRole(parsed.data) as JwtPayload["role"],
     };
+    // A HOD's branch comes from the staff profile: the login claim can be
+    // missing when the lookup at sign-in was slow.
+    if (String(user.role) === "hod") {
+      const department = await staffDepartment(user.username);
+      if (department) user.department = department;
+    }
+    (req as AuthenticatedRequest).user = user;
     next();
   } catch (error) {
     return res.status(401).json({

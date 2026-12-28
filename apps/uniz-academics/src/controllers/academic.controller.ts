@@ -5,7 +5,8 @@ import axios from "axios";
 import prisma from "../utils/prisma.util";
 import { invalidateStudentAcademicCaches } from "../utils/student-cache.util";
 import { ErrorCode } from "../shared/error-codes";
-import { sanitizeLog } from "@uniz/shared";
+import { resolveHodBranch, sanitizeLog } from "@uniz/shared";
+import { branchKey, sameBranch } from "../utils/branch.util";
 import { canWriteAcademicRecords } from "../utils/academic-write-access";
 import {
   ATTENDANCE_TEMPLATE_HEADERS,
@@ -253,7 +254,11 @@ export const getBatchGrades = async (
     let semesterIdFilter: any = undefined;
     const sem = queryString(semesterId);
     const y = queryString(year);
-    const branchFilter = queryString(branch);
+    // A HOD's list is always their own branch, whatever was asked for.
+    const branchFilter =
+      user.role === "hod"
+        ? branchKey(resolveHodBranch(user)) || "UNASSIGNED"
+        : queryString(branch);
 
     if (sem && y) {
       if (sem.includes(y)) {
@@ -1740,8 +1745,7 @@ export const addSubject = async (req: AuthenticatedRequest, res: Response) => {
 
   // Branch check for HOD
   if (user?.role === "hod") {
-    const hodBranch = user.username.split("_")[1]?.toUpperCase();
-    if (department.toUpperCase() !== hodBranch) {
+    if (!sameBranch(department, resolveHodBranch(user))) {
       return res.status(403).json({
         success: false,
         message: "HODs can only manage subjects for their own department",
@@ -1832,8 +1836,8 @@ export const updateSubject = async (
 
   // Branch check for HOD
   if (user?.role === "hod") {
-    const hodBranch = user.username.split("_")[1]?.toUpperCase();
-    if (department && department.toUpperCase() !== hodBranch) {
+    const hodBranch = resolveHodBranch(user);
+    if (department && !sameBranch(department, hodBranch)) {
       return res.status(403).json({
         success: false,
         message: "HODs can only manage subjects for their own department",
@@ -1841,7 +1845,7 @@ export const updateSubject = async (
     }
     // Also verify the existing subject belongs to this HOD's department
     const existing = await prisma.subject.findUnique({ where: { id } });
-    if (existing?.department.toUpperCase() !== hodBranch) {
+    if (!sameBranch(existing?.department, hodBranch)) {
       return res.status(403).json({
         success: false,
         message: "HODs can only manage subjects for their own department",
@@ -1891,12 +1895,7 @@ export const deleteSubject = async (
 
     // Branch check for HOD
     if (user?.role === "hod") {
-      const hodBranch = String(
-        user.department || user.username.split("_")[1] || "",
-      )
-        .trim()
-        .toUpperCase();
-      if (existing.department.toUpperCase() !== hodBranch) {
+      if (!sameBranch(existing.department, resolveHodBranch(user))) {
         return res.status(403).json({
           success: false,
           message: "HODs can only manage subjects for their own department",

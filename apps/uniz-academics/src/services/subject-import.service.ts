@@ -1,3 +1,4 @@
+import { branchKey } from "../utils/branch.util";
 import * as ExcelJS from "exceljs";
 
 export const SUBJECT_SHEET = "Subjects";
@@ -120,7 +121,8 @@ export function validateSubjects(
     }
     if (context.ownDepartment !== undefined && context.ownDepartment !== null) {
       const current = context.existing.get(code)?.department.toUpperCase();
-      if (department !== context.ownDepartment || (current && current !== context.ownDepartment)) {
+      const own = branchKey(context.ownDepartment);
+      if (branchKey(department) !== own || (current && branchKey(current) !== own)) {
         problems.push("HODs can only manage subjects for their own department.");
       }
     }

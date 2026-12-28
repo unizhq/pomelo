@@ -577,12 +577,12 @@
         "Press **Continue**.",
         "On Review, read the summary.",
         "Press **Save draft** to keep working later.",
-        "Press **Submit for review** to send it to the Dean.",
+        "To collect subjects from HODs, open **Branch subjects** and press **New semester** instead.",
         "Press **Back** to change an earlier step. Press **Cancel** on the first step to close."
       ],
       "wrong": [
         "A saved draft shows the badge Draft.",
-        "After you submit, the badge says Dean review or HOD review. You wait. You do not open registration yourself at that moment unless you use Publish to Students.",
+        "HODs upload their own branch under **Branch subjects**. The Dean, then the COE, review it. You publish it there.",
         "If the window will not close, press **Cancel** or the close control. A draft you already saved is still in the list."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
@@ -596,7 +596,7 @@
       "steps": [
         "Press **Semester Registration**.",
         "Find the semester card. Read its badge. It may say Draft, Dean review, HOD review, Approved, Registration open, or Closed.",
-        "On a Draft card you can press **Submit to Dean** if you have not sent it yet.",
+        "If HODs uploaded the subjects, open **Branch subjects** and press **Publish** instead. No code is needed there.",
         "When you are allowed to open it, press **Publish to Students**.",
         "The window title is Publish to students.",
         "Press **Send verification code**.",

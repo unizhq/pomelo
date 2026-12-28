@@ -23,7 +23,7 @@ import StudentBulkSection from "../Webadmin/StudentBulkSection";
 import SystemLogsSection from "../Webadmin/SystemLogsSection";
 import FacultyManagement from "../Webadmin/FacultyManagement";
 import WebadminOverview from "../Webadmin/WebadminOverview";
-import SemesterApproval from "./SemesterApproval";
+import BranchSubjects from "../registration/BranchSubjects";
 import BannersSection from "../Webadmin/BannersSection";
 import UpdatesSection from "../Webadmin/UpdatesSection";
 import WebsiteUpdatesSection from "../Webadmin/WebsiteUpdatesSection";
@@ -95,7 +95,7 @@ export default function DeanDashboard() {
           items: [
             {
               id: "semester_review",
-              label: "Semester Approvals",
+              label: "Branch subjects",
               icon: CalendarClock,
             },
           ],
@@ -120,7 +120,7 @@ export default function DeanDashboard() {
         { id: "grades", label: "Grades Upload", icon: GraduationCap },
         { id: "subjects", label: "Manage Subjects", icon: BookOpen },
         { id: "semester_registration", label: "Semester Registration", icon: CalendarClock },
-        { id: "semester_review", label: "Semester Approvals", icon: CalendarClock },
+        { id: "semester_review", label: "Branch subjects", icon: CalendarClock },
       ],
     },
     {
@@ -155,7 +155,7 @@ export default function DeanDashboard() {
       case "semester_registration":
         return <SemesterBuilder />;
       case "semester_review":
-        return <SemesterApproval role={role} />;
+        return <BranchSubjects role={role} />;
       case "attendance":
         return <UploadSection type="attendance" />;
       case "grades":

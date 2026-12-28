@@ -4,9 +4,7 @@ import {
   Plus,
   Trash2,
   BookOpen,
-  Send,
   StopCircle,
-  Hourglass,
   BarChart3,
   Rocket,
   FileSpreadsheet,
@@ -14,7 +12,6 @@ import {
 import { apiClient } from "../../../api/apiClient";
 import {
   SEMESTERS,
-  ADVANCE_SEMESTER,
   UPDATE_SEMESTER_STATUS,
   DELETE_SEMESTER,
 } from "../../../api/endpoints";
@@ -170,19 +167,6 @@ export default function SemesterBuilder() {
     fetchSemesters();
   }, []);
 
-  const advance = async (id: string, action: string, label: string) => {
-    try {
-      await apiClient(ADVANCE_SEMESTER(id), {
-        method: "POST",
-        body: JSON.stringify({ action }),
-      });
-      toast.success(label);
-      fetchSemesters();
-    } catch (e: any) {
-      toast.error(e.message || "Action failed");
-    }
-  };
-
   const setStatus = async (id: string, status: string, label: string) => {
     try {
       await apiClient(UPDATE_SEMESTER_STATUS(id), {
@@ -232,7 +216,7 @@ export default function SemesterBuilder() {
     <div className={cn(adminPageWrapClass, "animate-in fade-in duration-500")}>
       <PageHeader
         title="Semester registration"
-        meta="Create a semester from the Excel template, review its subjects and electives, then route it through Dean and HOD approval."
+        meta="Semesters and their subjects. HODs upload and the Dean and COE review under Branch subjects."
         action={
           <Button type="button" onClick={() => setTemplateOpen(true)}>
             <Plus size={16} />
@@ -287,7 +271,6 @@ export default function SemesterBuilder() {
                       key={sem.id}
                       sem={sem}
                       index={i}
-                      onAdvance={advance}
                       onSetStatus={setStatus}
                       onRemove={remove}
                       onPublish={() => setPublishSem(sem)}
@@ -373,7 +356,6 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
 function SemesterCard({
   sem,
   index,
-  onAdvance,
   onSetStatus,
   onRemove,
   onPublish,
@@ -383,7 +365,6 @@ function SemesterCard({
 }: {
   sem: Semester;
   index: number;
-  onAdvance: (id: string, action: string, label: string) => void;
   onSetStatus: (id: string, status: string, label: string) => void;
   onRemove: (id: string, name: string) => void;
   onPublish: () => void;
@@ -494,21 +475,6 @@ function SemesterCard({
               onClick={onImport}
             />
           </>
-        )}
-        {sem.status === "DRAFT" && (
-          <ActionBtn
-            tone="primary"
-            icon={<Send size={14} />}
-            label="Submit to Dean"
-            onClick={() =>
-              onAdvance(sem.id, "submit", "Submitted for Dean review")
-            }
-          />
-        )}
-        {(sem.status === "DEAN_REVIEW" || sem.status === "HOD_REVIEW") && (
-          <Badge tone="warning" icon={Hourglass}>
-            Awaiting {sem.status === "DEAN_REVIEW" ? "Dean" : "HOD"} approval
-          </Badge>
         )}
         {canPublishDirect && (
           <ActionBtn

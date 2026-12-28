@@ -8,7 +8,7 @@ const SECTION_TO_PATH: Record<string, string> = {
   subjects: "subjects",
   semester_registration: "semester-registration",
   completed_semester: "completed-semesters",
-  semester_review: "semester-approvals",
+  semester_review: "branch-subjects",
   academic_mgmt: "academic",
   banners: "campus/banners",
   updates: "campus/updates",

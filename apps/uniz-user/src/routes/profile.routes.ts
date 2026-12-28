@@ -1,3 +1,4 @@
+import { createInternalNotice } from "../controllers/cms.controller";
 import {
   AdminUpdateStudentSchema,
   StudentUpdateSchema,
@@ -7,6 +8,7 @@ import {
   getStudentProfile,
   getStudentBootstrap,
   internalInvalidateStudentCache,
+  getInternalStaff,
   updateStudentProfile,
   adminUpdateStudentProfile,
   getAdminProfile,
@@ -121,6 +123,8 @@ router.get("/admin/upload-history", authMiddleware, getUploadHistory);
 router.post("/internal/upload-history", recordExternalUpload);
 router.post("/internal/bulk-profiles", getBulkProfiles);
 router.post("/internal/targeting", getTargetingData);
+router.post("/internal/notices", createInternalNotice);
+router.get("/internal/staff/:username", getInternalStaff);
 router.post("/internal/sync-student-stats", internalSyncStudentStats);
 router.post(
   "/internal/invalidate-student-cache",

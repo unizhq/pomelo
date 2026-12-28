@@ -1,3 +1,4 @@
+import BranchSubjects from "../registration/BranchSubjects";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo } from "react";
 import {
@@ -87,6 +88,7 @@ export default function WebadminDashboard() {
                   "grades",
                   "subjects",
                   "semester_registration",
+                  "semester_review",
                   "completed_semester",
                   "faculty_mgmt",
                   "system_logs",
@@ -186,6 +188,7 @@ export default function WebadminDashboard() {
                 label: "Semester Registration",
                 icon: CalendarClock,
               },
+              { id: "semester_review", label: "Branch subjects", icon: CalendarClock },
               {
                 id: "completed_semester",
                 label: "Completed Semesters",
@@ -271,6 +274,8 @@ export default function WebadminDashboard() {
         return <CurriculumManager />;
       case "semester_registration":
         return <SemesterBuilder />;
+      case "semester_review":
+        return <BranchSubjects role={portalRole} />;
       case "completed_semester":
         return <CompletedSemesterImport />;
       case "security":
