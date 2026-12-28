@@ -142,6 +142,7 @@ export const sendEmail = async (req: Request, res: Response) => {
           data.studentName,
           data.category,
           data.description ?? "",
+          data.note,
         );
         break;
       default:

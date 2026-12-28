@@ -287,7 +287,7 @@ export default function WebadminDashboard() {
         return <HelpSection />;
       case "grievances":
         return role === "webadmin" ? (
-          <GrievanceList readOnly />
+          <GrievanceList canDelete={false} />
         ) : (
           renderComingSoon("Grievance Redressal")
         );
