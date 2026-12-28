@@ -55,6 +55,11 @@ export default function BranchSubjects({ role }: { role: string }) {
       setError(result.message);
       return;
     }
+    const semesters = result.data?.semesters;
+    if (!Array.isArray(semesters) || !semesters.every((s) => Array.isArray(s?.submissions))) {
+      setError("The semesters could not be read.");
+      return;
+    }
     setError(null);
     setOverview(result.data);
   }, []);
@@ -255,6 +260,10 @@ function BranchDialog({
       setLoadError(result.message);
       return;
     }
+    if (!Array.isArray(result.data?.subjects)) {
+      setLoadError("The subjects could not be read.");
+      return;
+    }
     setSaved(result.data.subjects);
   }, [semester.id, branch]);
 
@@ -281,6 +290,10 @@ function BranchDialog({
       return;
     }
     if (dryRun) {
+      if (!Array.isArray(result.data?.subjects) || !Array.isArray(result.data?.errors)) {
+        toast.error("The preview could not be read. Try again.");
+        return;
+      }
       setPreview(result.data);
       return;
     }
