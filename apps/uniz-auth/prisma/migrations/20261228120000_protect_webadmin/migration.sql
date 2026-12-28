@@ -3,11 +3,9 @@
 
 CREATE OR REPLACE FUNCTION protect_webadmin_credential() RETURNS trigger AS $$
 BEGIN
+  -- Truncate would take the webadmin row with it, so it is always refused.
   IF TG_OP = 'TRUNCATE' THEN
-    IF EXISTS (SELECT 1 FROM "AuthCredential" WHERE lower(trim(username)) = 'webadmin') THEN
-      RAISE EXCEPTION 'The webadmin account cannot be deleted';
-    END IF;
-    RETURN NULL;
+    RAISE EXCEPTION 'The webadmin account cannot be deleted';
   END IF;
 
   IF lower(trim(OLD.username)) <> 'webadmin' THEN
