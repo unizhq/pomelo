@@ -54,6 +54,7 @@ const BRANCH_ALIASES = new Map([
   ["AI&ML", "AI/ML"],
   ["AI / ML", "AI/ML"],
   ["AIML", "AI/ML"],
+  ["PUC", "PUC"],
 ]);
 
 const BRANCH_CODES = new Set([
@@ -106,7 +107,7 @@ const HEADER_ALIASES = {
     "allocation branch",
     "course",
   ],
-  section: ["section", "sec", "section name"],
+  section: ["new section", "section", "sec", "section name"],
   batch: ["batch", "academic batch", "acad batch", "admission batch"],
   year: ["year", "academic year", "class", "study year"],
   email: ["email", "mail", "student email", "email id"],
@@ -121,6 +122,7 @@ function usage() {
     "Options:",
     "  --batch=O21              Batch label (inferred from the IDs when omitted)",
     "  --year=E4                Academic year (inferred from the batch when omitted)",
+    "  --branch=PUC             Fallback branch when the workbook has no branch column",
     "  --database-url=<url>     PostgreSQL URL (defaults to DATABASE_URL)",
     "  --report=<path>          Report path (defaults to /tmp/uniz-import-<batch>.json)",
     "  --apply                  Write the changes (dry-run otherwise)",
@@ -148,6 +150,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     file: file ? path.resolve(file) : "",
     batch: normalizeBatch(argValue(argv, "batch")),
     year: argValue(argv, "year").trim().toUpperCase(),
+    branch: resolveBranch(argValue(argv, "branch")),
     databaseUrl:
       argValue(argv, "database-url") ||
       process.env.DATABASE_URL ||
@@ -229,6 +232,7 @@ function defaultYearForBatch(batch) {
       22: "E3",
       23: "E2",
       24: "E1",
+      25: "P2",
     }[digits[1]] || ""
   );
 }
@@ -237,7 +241,7 @@ function inferBatch(ids) {
   const counts = new Map();
   for (const id of ids) {
     const prefix = id.slice(0, 3);
-    if (/^[OS]\d{2}$/.test(prefix)) {
+    if (/^[OSNR]\d{2}$/.test(prefix)) {
       counts.set(prefix, (counts.get(prefix) || 0) + 1);
     }
   }
@@ -344,13 +348,14 @@ async function readWorkbook(file) {
   return parseWorksheet(worksheet);
 }
 
-function validateRows(rows, fallbackBatch, fallbackYear) {
+function validateRows(rows, fallbackBatch, fallbackYear, fallbackBranch = "") {
   const errors = [];
   const seen = new Map();
   const batch = normalizeBatch(fallbackBatch);
   const year = String(fallbackYear || "")
     .trim()
     .toUpperCase();
+  const branchFallback = resolveBranch(fallbackBranch);
 
   for (const row of rows) {
     if (!row.id) {
@@ -384,7 +389,8 @@ function validateRows(rows, fallbackBatch, fallbackYear) {
         message: `name is required for ${row.id}`,
       });
     }
-    if (!row.branch || row.branch === "N/A") {
+    const branch = row.branch || branchFallback;
+    if (!branch || branch === "N/A") {
       errors.push({
         row: row.row,
         field: "Department",
@@ -550,8 +556,9 @@ async function main() {
   if (!year) {
     throw new Error("Could not infer --year from the batch; pass --year.");
   }
+  const branch = args.branch || "";
 
-  const errors = validateRows(rows, batch, year);
+  const errors = validateRows(rows, batch, year, branch);
   if (errors.length > 0) {
     console.error(`[import] ${errors.length} validation error(s):`);
     for (const error of errors.slice(0, 50)) {
@@ -570,6 +577,7 @@ async function main() {
   for (const row of rows) {
     row.batch = row.batch || batch;
     row.year = row.year || year;
+    row.branch = row.branch || branch;
     row.email = row.email || defaultEmailFor(row.id);
   }
 
@@ -653,6 +661,7 @@ async function main() {
       file: args.file,
       batch,
       year,
+      branch: branch || null,
       rows: rows.length,
       profiles: {
         create: profileCreates.length,
@@ -833,6 +842,7 @@ async function main() {
           JSON.stringify({
             batch,
             year,
+            branch: branch || null,
             profileCreates: profileCreates.length,
             profileUpdates: profileUpdates.length,
             credentialsCreated: authCreates.length,

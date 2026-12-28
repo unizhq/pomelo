@@ -240,12 +240,20 @@ Add one row per student. Do not change the column headers.
 
 ### Batch imports from the registrar workbook
 
-For a complete cohort file, run the ops importer on the deployment host. It accepts the registrar layout (`ID`, `Student Name`, `Father Name`, `Department`, `Section`) and is safe to re-run.
+For a complete cohort file, run the ops importer on the deployment host. It accepts the registrar layout (`ID`, `Student Name`, `Father Name`, `Department`, `Section`) and the PUC layout (`Admission Number`, `Name of the Student`, `Gender`, `New Section`), and is safe to re-run.
 
 ```bash
 node scripts/ops/import-students.js --file "/root/O21 Students Data.xlsx"
 node scripts/ops/import-students.js --file "/root/O21 Students Data.xlsx" \
   --apply --confirm=IMPORT-O21
+```
+
+PUC workbooks have no department column, so pass `--branch=PUC`. The batch and academic year are inferred from the admission numbers (`O25` maps to `P2`); pass `--batch` or `--year` to override.
+
+```bash
+node scripts/ops/import-students.js --file "/root/O25 PUC-2 Ongole.xlsx" --branch=PUC
+node scripts/ops/import-students.js --file "/root/O25 PUC-2 Ongole.xlsx" \
+  --branch=PUC --apply --confirm=IMPORT-O25
 ```
 
 - Dry-run is the default. Every create, update, and credential action is reported first.
