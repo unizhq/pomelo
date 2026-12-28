@@ -47,6 +47,7 @@ test("maps the departments used in the batch workbook", () => {
   assert.equal(resolveBranch("Electrical & Electronics Engineering"), "EEE");
   assert.equal(resolveBranch("Mechanical Engineering"), "MECH");
   assert.equal(resolveBranch("CSE"), "CSE");
+  assert.equal(resolveBranch("puc"), "PUC");
 });
 
 test("infers batch and year", () => {
@@ -57,6 +58,9 @@ test("infers batch and year", () => {
   assert.equal(defaultYearForBatch("O22"), "E3");
   assert.equal(defaultYearForBatch("O23"), "E2");
   assert.equal(defaultYearForBatch("O24"), "E1");
+  assert.equal(defaultYearForBatch("O25"), "P2");
+  assert.equal(defaultYearForBatch("S25"), "P2");
+  assert.equal(inferBatch(["R250001", "R250002"]), "R25");
 });
 
 test("builds the issued login template", () => {
@@ -110,6 +114,86 @@ test("parses the batch workbook layout", async () => {
     gender: "",
   });
   assert.equal(rows[1].id, "O209999");
+});
+
+test("parses the PUC workbook layout with New Section and summary columns", () => {
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("ongole");
+  worksheet.addRow([
+    "S.NO",
+    "Name of the Student",
+    "Gender",
+    "Admission Number",
+    "New Section",
+    null,
+    "S.NO",
+    "Section",
+    "Female",
+    "Male",
+    "Total",
+  ]);
+  worksheet.addRow([
+    1,
+    "TANAGALA MAHA LAKSHMI",
+    "F",
+    "O251349",
+    "GAMMA10",
+    null,
+    1,
+    "GAMMA7",
+    41,
+    19,
+    60,
+  ]);
+  worksheet.addRow([
+    45,
+    "R Aravind naik",
+    "M",
+    "o251418",
+    "GAMMA11",
+    null,
+    2,
+    "GAMMA8",
+    41,
+    19,
+    60,
+  ]);
+  worksheet.addRow([]);
+
+  const rows = parseWorksheet(worksheet);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], {
+    row: 2,
+    id: "O251349",
+    name: "TANAGALA MAHA LAKSHMI",
+    fatherName: "",
+    branch: "",
+    section: "GAMMA10",
+    batch: "",
+    year: "",
+    email: "",
+    gender: "F",
+  });
+  assert.equal(rows[1].id, "O251418");
+  assert.equal(rows[1].section, "GAMMA11");
+  assert.equal(rows[1].name, "R Aravind naik");
+});
+
+test("accepts a fallback branch and PUC year for cohorts without a branch column", () => {
+  const rows = [
+    {
+      row: 2,
+      id: "O251349",
+      name: "TANAGALA MAHA LAKSHMI",
+      branch: "",
+      section: "GAMMA10",
+      batch: "",
+      year: "",
+    },
+  ];
+  assert.equal(validateRows(rows, "O25", "P2", "PUC").length, 0);
+  assert.equal(validateRows(rows, "O25", "P2").length, 1);
+  assert.equal(validateRows(rows, "O25", "P2")[0].field, "Department");
 });
 
 test("rejects duplicate or incomplete rows", () => {
