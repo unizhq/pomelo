@@ -389,12 +389,18 @@ export const sendBackSubmission = handle(async (req, res) => {
   const note = String(req.body?.note || "").trim().slice(0, 500);
   if (!note) throw new Refusal(400, "Say what the HOD needs to change.");
   const status = await move(req, semester.id, branch, "send_back", note);
-  const notified = await sendPush({
-    target: "hod",
-    branch,
-    title: `${branch} subjects sent back`,
-    body: `${semester.name}: ${note}`,
-  });
+  // Profiles spell some branches differently (AI/ML, CE, ME).
+  const pushes = await Promise.all(
+    profileBranchSpellings(branch).map((spelling) =>
+      sendPush({
+        target: "hod",
+        branch: spelling,
+        title: `${branch} subjects sent back`,
+        body: `${semester.name}: ${note}`,
+      }),
+    ),
+  );
+  const notified = pushes.every(Boolean);
   res.json({ success: true, status, notified });
 });
 
