@@ -15,6 +15,14 @@ const GrievanceSchema = z.object({
   isAnonymous: z.boolean().default(false),
 });
 
+const ResolveSchema = z.object({
+  resolution: z
+    .string()
+    .trim()
+    .max(1000, "Note must be 1000 characters or fewer")
+    .optional(),
+});
+
 const NOTIFICATION_SERVICE_URL = (
   (process.env.DOCKER_ENV === "true"
     ? "http://uniz-notification-service:3007"
@@ -174,7 +182,7 @@ export const getGrievances = async (
   res: Response,
 ) => {
   const user = req.user;
-  // Webadmin can read the queue; resolve and delete stay with the roles below.
+  // Webadmin can read and resolve; delete stays with the roles below.
   const allowedRoles = ["swo", "director", "admin", "webadmin"];
   if (!user || !allowedRoles.includes(user.role)) {
     return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN });
@@ -219,6 +227,7 @@ async function sendGrievanceResolvedEmail(
   studentName: string,
   category: string,
   description: string,
+  note?: string,
 ) {
   const rawMailUrl = (
     process.env.MAIL_SERVICE_URL || `${GATEWAY_URL}/mail`
@@ -232,7 +241,7 @@ async function sendGrievanceResolvedEmail(
     {
       type: "grievance_resolved",
       to: email,
-      data: { studentName, category, description },
+      data: { studentName, category, description, note },
     },
     {
       headers: { "x-internal-secret": INTERNAL_SECRET },
@@ -257,9 +266,24 @@ export const resolveGrievance = async (
   res: Response,
 ) => {
   const user = req.user;
-  const allowedRoles = ["swo", "director", "admin"];
+  const allowedRoles = ["swo", "director", "admin", "webadmin"];
   if (!user || !allowedRoles.includes(user.role)) {
     return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN });
+  }
+
+  const parse = ResolveSchema.safeParse(req.body ?? {});
+  if (!parse.success) {
+    return res.status(400).json({
+      code: ErrorCode.VALIDATION_ERROR,
+      message: parse.error.issues[0]?.message,
+    });
+  }
+  const note = parse.data.resolution || undefined;
+  if (user.role === "webadmin" && !note) {
+    return res.status(400).json({
+      code: ErrorCode.VALIDATION_ERROR,
+      message: "Add a note to resolve this grievance.",
+    });
   }
 
   const { id } = req.params;
@@ -284,6 +308,7 @@ export const resolveGrievance = async (
       data: {
         status: "resolved",
         resolvedBy: user.username,
+        resolution: note,
         resolvedAt: new Date(),
       },
     });
@@ -317,6 +342,7 @@ export const resolveGrievance = async (
           studentName,
           updated.category,
           updated.description,
+          note,
         );
         emailSent = true;
       } catch (mailError: any) {

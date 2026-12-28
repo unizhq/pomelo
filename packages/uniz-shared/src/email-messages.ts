@@ -372,7 +372,13 @@ export function buildGrievanceResolvedEmail(input: {
   category: string;
   categoryLabel: string;
   actionable: boolean;
+  note?: string;
 }): CampusEmail {
+  const note = (input.note || "").trim();
+  const noteText = note ? [`Note: ${note}`] : [];
+  const noteRows: Array<[string, string]> = note
+    ? [["Note", escapeEmailHtml(note).replace(/\r?\n/g, "<br>")]]
+    : [];
   const name = escapeEmailHtml(input.studentName);
   const category = escapeEmailHtml(input.category);
   const label = escapeEmailHtml(input.categoryLabel);
@@ -382,6 +388,7 @@ export function buildGrievanceResolvedEmail(input: {
       `Your grievance about ${input.categoryLabel} has been marked resolved.`,
       `Category: ${input.category}`,
       "Status: Resolved",
+      ...noteText,
       "If the issue remains, submit a follow-up through the uniZ portal.",
     ].join("\n");
     return message({
@@ -400,6 +407,7 @@ export function buildGrievanceResolvedEmail(input: {
         detail([
           ["Category", category],
           ["Status", "Resolved"],
+          ...noteRows,
         ]) +
         paragraph(
           "If you feel the issue is still unresolved, or if you have additional information to share, you may submit a follow-up grievance through the uniZ portal.",
@@ -415,6 +423,7 @@ export function buildGrievanceResolvedEmail(input: {
   const text = [
     `Dear ${input.studentName},`,
     `We could not identify a specific concern in your ${input.categoryLabel} grievance, so it is closed.`,
+    ...noteText,
     "Submit a new grievance with a clear description if the issue continues.",
   ].join("\n");
   return message({
@@ -434,6 +443,7 @@ export function buildGrievanceResolvedEmail(input: {
       detail([
         ["Category", category],
         ["Status", "Closed"],
+        ...noteRows,
       ]) +
       paragraph(
         `If you are facing a genuine issue related to ${label}, please submit a <strong>new grievance</strong> with:`,

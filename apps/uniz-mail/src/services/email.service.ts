@@ -453,6 +453,7 @@ export const sendGrievanceResolvedNotification = async (
   studentName: string,
   category: string,
   description: string,
+  note?: string,
 ): Promise<boolean> => {
   try {
     const safeName = formatStudentDisplayName(studentName);
@@ -463,6 +464,7 @@ export const sendGrievanceResolvedNotification = async (
       category,
       categoryLabel,
       actionable,
+      note,
     });
 
     return await sendEmailUnified({
