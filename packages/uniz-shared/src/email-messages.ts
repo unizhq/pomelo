@@ -404,11 +404,7 @@ export function buildGrievanceResolvedEmail(input: {
         paragraph(
           "The Student Welfare Office has looked into the matter based on the details you shared, and this grievance has been marked as <strong>resolved</strong>.",
         ) +
-        detail([
-          ["Category", category],
-          ["Status", "Resolved"],
-          ...noteRows,
-        ]) +
+        detail([["Category", category], ["Status", "Resolved"], ...noteRows]) +
         paragraph(
           "If you feel the issue is still unresolved, or if you have additional information to share, you may submit a follow-up grievance through the uniZ portal.",
         ) +
@@ -440,11 +436,7 @@ export function buildGrievanceResolvedEmail(input: {
       paragraph(
         "For this reason, we are <strong>closing this grievance</strong>. This does not mean your concern is unimportant. We need a clear description of the issue so the Student Welfare Office can look into it properly.",
       ) +
-      detail([
-        ["Category", category],
-        ["Status", "Closed"],
-        ...noteRows,
-      ]) +
+      detail([["Category", category], ["Status", "Closed"], ...noteRows]) +
       paragraph(
         `If you are facing a genuine issue related to ${label}, please submit a <strong>new grievance</strong> with:`,
       ) +
