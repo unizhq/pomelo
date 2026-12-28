@@ -26,7 +26,7 @@ export function WebsitePublishBar({
           initial={{ y: 80, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 80, opacity: 0 }}
-          className="fixed bottom-6 left-1/2 z-50 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2"
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto max-w-[560px]"
         >
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">

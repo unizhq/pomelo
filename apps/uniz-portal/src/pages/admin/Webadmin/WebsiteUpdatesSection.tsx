@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertTriangle,
   RefreshCw,
+  ExternalLink,
   Home,
   BookOpen,
   Info,
@@ -31,6 +32,7 @@ import { DeptStaffEditor } from "./DeptStaffEditor";
 import { WebsiteLiveEditor } from "./WebsiteLiveEditor";
 import { uploadImage } from "../../../api/uploadImage";
 import { WebsiteEditorLink } from "./WebsiteEditorLink";
+import { ConfirmDialog } from "./database/ConfirmDialog";
 
 const PAGE_LABELS: Record<string, string> = {
   aboutrgukt: "About RGUKT",
@@ -154,10 +156,7 @@ export default function WebsiteUpdatesSection() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [contentVersion, setContentVersion] = useState(0);
   const savedSnapshotRef = useRef<string>("");
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const handleSaveRef = useRef<(silent?: boolean) => Promise<void>>(
-    async () => {},
-  );
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
 
   const activeSection = SECTIONS.find((s) => s.id === activeSectionId)!;
   const isDeptStaff = activeSectionId === "departments";
@@ -237,7 +236,7 @@ export default function WebsiteUpdatesSection() {
   };
 
   const handleSave = useCallback(
-    async (silent = false) => {
+    async () => {
       if (!data || saving) return;
       setSaving(true);
       try {
@@ -264,7 +263,7 @@ export default function WebsiteUpdatesSection() {
         const saved = await res.json().catch(() => data);
         setData(saved);
         savedSnapshotRef.current = JSON.stringify(saved);
-        if (!silent) toast.success("Published to live website");
+        toast.success("Published to the website");
       } catch (err: any) {
         toast.error(err.message || "Server error occurred");
       } finally {
@@ -274,20 +273,18 @@ export default function WebsiteUpdatesSection() {
     [activePage, activeSection.endpoint, activeSectionId, data, saving],
   );
 
-  handleSaveRef.current = handleSave;
-
+  // Nothing reaches the public site until Publish, so warn before losing edits.
   useEffect(() => {
-    if (!isDirty || loading || saving || !data) return;
+    if (!isDirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
 
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      void handleSaveRef.current(true);
-    }, 1000);
-
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, [data, isDirty, loading, saving]);
+  const guard = (action: () => void) => {
+    if (isDirty) setLeaving(() => action);
+    else action();
+  };
 
   const updateNestedData = (path: string[], value: any) => {
     setData((prev: any) => {
@@ -336,21 +333,11 @@ export default function WebsiteUpdatesSection() {
     });
   };
 
-  const breadcrumb = activePage
-    ? `${activeSection.label} / ${formatPageLabel(activePage)}`
-    : activeSection.label;
-
   const pageLabel = activePage
     ? formatPageLabel(activePage)
     : activeSection.label;
 
-  const publishSubtitle = saving
-    ? "Saving to the live site…"
-    : isDirty
-      ? "Unsaved changes — publishing automatically…"
-      : activePage
-        ? `${activeSection.label} · ${pageLabel} is up to date`
-        : `${activeSection.label} is up to date`;
+  const liveUrl = `https://rguktong.in/${activeSectionId === "home" ? "" : `${activeSectionId}/${activePage ?? ""}`}`;
 
   const SkeletonLoader = () => (
     <div className="space-y-5">
@@ -364,17 +351,17 @@ export default function WebsiteUpdatesSection() {
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-140px)] bg-surface overflow-hidden">
+    <div className="flex flex-col bg-surface min-[821px]:h-[calc(100vh-140px)] min-[821px]:overflow-hidden">
       <div className="px-6 md:px-8 pt-6 pb-4 shrink-0">
         <PageHeader
           title="Website content"
-          meta="Edit the live RGUKT landing site — changes publish automatically."
+          meta="Edit the public RGUKT website. Changes go live when you publish."
         />
         <WebsiteEditorLink />
         <Tabs
           label="Website sections"
           value={activeSectionId}
-          onChange={setActiveSectionId}
+          onChange={(id: string) => guard(() => setActiveSectionId(id))}
           tabs={SECTIONS.map((section) => ({ id: section.id, label: section.label }))}
         />
       </div>
@@ -385,7 +372,7 @@ export default function WebsiteUpdatesSection() {
           className="flex w-full shrink-0 flex-col border-border bg-surface min-[821px]:w-[280px] min-[821px]:border-r"
         >
           {activeSection.pages && (
-            <div className="border-t border-border p-4 space-y-3 max-h-[45%] flex flex-col">
+            <div className="flex flex-col space-y-3 border-b border-border p-4 min-[821px]:min-h-0 min-[821px]:flex-1 min-[821px]:border-b-0">
               <p className={cn(adminLabelClass, "px-1")}>
                 {activeSectionId === "departments" ? "Department" : "Page"}
               </p>
@@ -404,15 +391,15 @@ export default function WebsiteUpdatesSection() {
                   />
                 </div>
               )}
-              <div className="flex-1 overflow-y-auto custom-sidebar-scroll space-y-1 pr-0.5">
+              <div className="custom-sidebar-scroll flex gap-1 overflow-x-auto min-[821px]:block min-[821px]:flex-1 min-[821px]:space-y-1 min-[821px]:overflow-y-auto">
                 {filteredPages.map((page) => (
                   <button
                     key={page}
                     type="button"
-                    onClick={() => setActivePage(page)}
+                    onClick={() => page !== activePage && guard(() => setActivePage(page))}
                     title={formatPageLabel(page)}
                     className={cn(
-                      "w-full truncate text-left px-3 py-2 rounded-lg text-[12px] font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150",
+                      "min-h-11 shrink-0 whitespace-nowrap text-left min-[821px]:w-full min-[821px]:truncate px-3 py-2 rounded-lg text-small font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150",
                       activePage === page
                         ? "bg-surface-2 text-text"
                         : "text-text-2 hover:bg-surface-2 hover:text-text",
@@ -433,30 +420,35 @@ export default function WebsiteUpdatesSection() {
         )}
 
         <main className="flex min-w-0 flex-1 flex-col bg-surface">
-          <header className="sticky top-0 z-20 flex shrink-0 flex-col gap-3 border-b border-border bg-bg px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="flex items-center gap-3 min-w-0">
+          <header className="flex shrink-0 items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
+            {activeSection.pages ? (
               <button
                 type="button"
                 onClick={() => setSidebarOpen((o) => !o)}
-                className={cn(
-                  adminGhostButtonClass,
-                  "w-10 px-0 shrink-0 lg:hidden",
-                )}
-                title="Toggle sidebar"
+                className={cn(adminGhostButtonClass, "w-11 shrink-0 px-0 min-[821px]:hidden")}
+                aria-label={sidebarOpen ? "Hide page list" : "Show page list"}
               >
                 <LayoutGrid size={16} />
               </button>
-              <div className="min-w-0">
-                <p className="truncate text-dense font-medium text-text">
-                  {breadcrumb}
-                </p>
-              </div>
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate font-serif text-[22px] font-normal leading-7 text-head">{pageLabel}</h2>
+              <p className="truncate text-caption text-text-2">{activeSection.description}</p>
             </div>
+            <a
+              aria-label="View page on the website"
+              href={liveUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-small font-medium text-head hover:underline"
+            >
+              <ExternalLink size={16} aria-hidden /> <span className="hidden sm:inline">View page</span>
+            </a>
             <button
               type="button"
-              onClick={fetchData}
-              className={cn(adminGhostButtonClass, "w-10 px-0")}
-              title="Refresh"
+              onClick={() => guard(() => void fetchData())}
+              className={cn(adminGhostButtonClass, "w-11 px-0")}
+              aria-label="Reload from the website"
             >
               <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
             </button>
@@ -497,13 +489,9 @@ export default function WebsiteUpdatesSection() {
                   ) : (
                     <WebsiteLiveEditor
                       sectionId={activeSectionId}
-                      sectionLabel={activeSection.label}
                       pageKey={activePage}
-                      pageLabel={pageLabel}
-                      sectionDescription={activeSection.description}
                       data={data}
-                      loading={loading}
-                      onRefresh={fetchData}
+                      updateList={setData}
                       updateNestedData={updateNestedData}
                       addArrayItem={addArrayItem}
                       deleteArrayItem={deleteArrayItem}
@@ -520,11 +508,23 @@ export default function WebsiteUpdatesSection() {
       <WebsitePublishBar
         visible={(isDirty || saving) && !loading}
         saving={saving}
-        autoSave
-        subtitle={publishSubtitle}
-        onDiscard={fetchData}
-        onPublish={() => handleSave(false)}
+        subtitle={saving ? "Saving to the website…" : `${pageLabel} has changes that are not on the website yet`}
+        onDiscard={() => void fetchData()}
+        onPublish={() => void handleSave()}
       />
+      {leaving ? (
+        <ConfirmDialog
+          title="Discard unpublished changes?"
+          body={`Your changes to ${pageLabel} have not been published and will be lost.`}
+          confirmLabel="Discard changes"
+          onConfirm={() => {
+            savedSnapshotRef.current = JSON.stringify(data);
+            leaving();
+            setLeaving(null);
+          }}
+          onClose={() => setLeaving(null)}
+        />
+      ) : null}
     </div>
   );
 }
