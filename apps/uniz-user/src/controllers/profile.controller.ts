@@ -11,6 +11,8 @@ import { generateTemporaryPassword } from "../utils/temporary-password";
 import { hodProfileViewDenied } from "../utils/hod-profile-access";
 import {
   institutionalEmail,
+  isCanonicalWebadminUsername,
+  WEBADMIN_PROTECTED_MESSAGE,
   resolveStudentBranch,
   sanitizeLog,
   webadminAssignmentRejection,
@@ -1593,6 +1595,13 @@ export const toggleUserSuspension = async (
     });
   }
 
+  if (suspended && isCanonicalWebadminUsername(targetUsername)) {
+    return res.status(403).json({
+      code: ErrorCode.AUTH_FORBIDDEN,
+      message: WEBADMIN_PROTECTED_MESSAGE,
+    });
+  }
+
   try {
     // 1. Try updating student profile first
     let updated: any;
@@ -1919,6 +1928,12 @@ export const deleteFacultyProfile = async (
 ) => {
   const user = req.user;
   const username = req.params.username.toLowerCase();
+  if (isCanonicalWebadminUsername(username)) {
+    return res.status(403).json({
+      code: ErrorCode.AUTH_FORBIDDEN,
+      message: WEBADMIN_PROTECTED_MESSAGE,
+    });
+  }
 
   const adminRoles = [
     UserRole.WEBADMIN,
@@ -2743,7 +2758,9 @@ export const bulkDeleteFaculty = async (
         continue;
       }
 
-      const blocked = staffChangeBlocked(user, existing);
+      const blocked = isCanonicalWebadminUsername(existing.username)
+        ? WEBADMIN_PROTECTED_MESSAGE
+        : staffChangeBlocked(user, existing);
       if (blocked) {
         results.push({ username, status: "error", reason: blocked });
         continue;

@@ -1,5 +1,10 @@
 import { Request, Response } from "express";
-import { webadminAssignmentRejection } from "@uniz/shared";
+import {
+  webadminAssignmentRejection,
+  normalizeAccountEmail,
+  WEBADMIN_EMAIL,
+  WEBADMIN_PROTECTED_MESSAGE,
+} from "@uniz/shared";
 import prisma from "../utils/prisma.util";
 import {
   FACULTY_ADMIN_ROLES,
@@ -127,6 +132,10 @@ export const updateFaculty = async (req: any, res: Response) => {
 export const deleteFaculty = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const existing = await prisma.faculty.findUnique({ where: { id } });
+    if (existing && normalizeAccountEmail(existing.email) === WEBADMIN_EMAIL) {
+      return res.status(403).json({ error: WEBADMIN_PROTECTED_MESSAGE });
+    }
     await prisma.faculty.delete({
       where: { id },
     });
@@ -148,6 +157,12 @@ export const updateFacultyRole = async (req: Request, res: Response) => {
       role,
     );
     if (grantError) return res.status(403).json({ error: grantError });
+    if (
+      normalizeAccountEmail(existing.email) === WEBADMIN_EMAIL &&
+      String(role).toUpperCase() !== "WEBADMIN"
+    ) {
+      return res.status(403).json({ error: WEBADMIN_PROTECTED_MESSAGE });
+    }
 
     const faculty = await prisma.faculty.update({
       where: { id },

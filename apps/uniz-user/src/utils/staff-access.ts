@@ -1,5 +1,7 @@
 import {
   accessRole,
+  isCanonicalWebadminUsername,
+  WEBADMIN_PROTECTED_MESSAGE,
   isWebadmin,
   resolveEffectiveRole,
   resolveHodBranch,
@@ -66,6 +68,14 @@ export function staffChangeBlocked(
   change: { role?: string; department?: string; username?: string } = {},
 ): string | null {
   if (!requester) return "Access denied";
+  // Not even webadmin may demote or rename the main account.
+  if (target && isCanonicalWebadminUsername(target.username)) {
+    const role = String(change.role || "").toLowerCase();
+    const name = String(change.username || "").toLowerCase();
+    if ((role && role !== "webadmin") || (name && name !== "webadmin")) {
+      return WEBADMIN_PROTECTED_MESSAGE;
+    }
+  }
   if (isWebadmin(requester)) return null;
 
   const isHod = resolveEffectiveRole(requester) === "hod";

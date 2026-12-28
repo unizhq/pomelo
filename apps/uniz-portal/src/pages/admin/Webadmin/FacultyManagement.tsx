@@ -965,30 +965,34 @@ export default function FacultyManagement({
                           icon: Pencil,
                           onSelect: () => openEdit(member),
                         },
-                        {
-                          id: "suspend",
-                          label: member.is_suspended ? "Reinstate" : "Suspend",
-                          confirm: {
-                            title: member.is_suspended ? "Reinstate this account?" : "Suspend this account?",
-                            body: member.is_suspended
-                              ? `${member.Name || member.Username} will be able to sign in again.`
-                              : `${member.Name || member.Username} will not be able to sign in until reinstated.`,
-                            confirmLabel: member.is_suspended ? "Reinstate" : "Suspend",
-                          },
-                          onSelect: () => handleSuspend(member.Username, member.is_suspended),
-                        },
-                        {
-                          id: "delete",
-                          label: "Delete",
-                          icon: Trash2,
-                          destructive: true,
-                          confirm: {
-                            title: "Delete this staff account?",
-                            body: `Permanently delete ${member.Name || member.Username}? This cannot be undone.`,
-                            confirmLabel: "Delete",
-                          },
-                          onSelect: () => handleDelete(member.Username),
-                        },
+                        ...(String(member.Username).toLowerCase() === "webadmin"
+                          ? []
+                          : [
+                            {
+                              id: "suspend",
+                              label: member.is_suspended ? "Reinstate" : "Suspend",
+                              confirm: {
+                                title: member.is_suspended ? "Reinstate this account?" : "Suspend this account?",
+                                body: member.is_suspended
+                                  ? `${member.Name || member.Username} will be able to sign in again.`
+                                  : `${member.Name || member.Username} will not be able to sign in until reinstated.`,
+                                confirmLabel: member.is_suspended ? "Reinstate" : "Suspend",
+                              },
+                              onSelect: () => handleSuspend(member.Username, member.is_suspended),
+                            },
+                            {
+                              id: "delete",
+                              label: "Delete",
+                              icon: Trash2,
+                              destructive: true,
+                              confirm: {
+                                title: "Delete this staff account?",
+                                body: `Permanently delete ${member.Name || member.Username}? This cannot be undone.`,
+                                confirmLabel: "Delete",
+                              },
+                              onSelect: () => handleDelete(member.Username),
+                            },
+                            ]),
                       ]}
                     />
                   ),

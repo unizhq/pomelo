@@ -9,6 +9,8 @@ import {
   resolveEffectiveRole,
   sanitizeLog,
   webadminAssignmentRejection,
+  isCanonicalWebadminUsername,
+  WEBADMIN_PROTECTED_MESSAGE,
 } from "@uniz/shared";
 import {
   DIRECTORY_ROLES,
@@ -261,6 +263,9 @@ export const deleteAdmin = async (req: AuthenticatedRequest, res: Response) => {
   if (!username) {
     return res.status(400).json({ success: false, msg: "Username required" });
   }
+  if (isCanonicalWebadminUsername(username)) {
+    return res.status(403).json({ success: false, msg: WEBADMIN_PROTECTED_MESSAGE });
+  }
   if (username.toLowerCase() === String(req.user?.username || "").toLowerCase()) {
     return res.status(400).json({ success: false, msg: "You cannot remove your own account" });
   }
@@ -321,6 +326,10 @@ export const assignAdminRole = async (
   const role = String(req.body?.role || "").toLowerCase();
   if (!username || !isDirectoryRole(role)) {
     return res.status(400).json({ success: false, msg: "Username and role are required" });
+  }
+
+  if (isCanonicalWebadminUsername(username) && role !== "webadmin") {
+    return res.status(403).json({ success: false, msg: WEBADMIN_PROTECTED_MESSAGE });
   }
 
   try {

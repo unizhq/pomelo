@@ -32,7 +32,11 @@ import {
   isIssuedPasswordTemplate,
 } from "../utils/password.util";
 import { ErrorCode } from "../shared/error-codes";
-import { sanitizeLog } from "@uniz/shared";
+import {
+  sanitizeLog,
+  isCanonicalWebadminUsername,
+  WEBADMIN_PROTECTED_MESSAGE,
+} from "@uniz/shared";
 import { UserRole } from "../shared/roles.enum";
 import {
   accessRole,
@@ -822,6 +826,13 @@ export const toggleSuspension = async (
       });
     }
 
+    if (suspended && isCanonicalWebadminUsername(targetUser.username)) {
+      return res.status(403).json({
+        code: ErrorCode.AUTH_FORBIDDEN,
+        message: WEBADMIN_PROTECTED_MESSAGE,
+      });
+    }
+
     await prisma.authCredential.update({
       where: { id: targetUser.id },
       data: { isDisabled: suspended },
@@ -1210,6 +1221,12 @@ export const deleteUserByUsername = async (req: Request, res: Response) => {
     return res
       .status(400)
       .json({ success: false, message: "Username required" });
+  }
+
+  if (isCanonicalWebadminUsername(username)) {
+    return res
+      .status(403)
+      .json({ success: false, message: WEBADMIN_PROTECTED_MESSAGE });
   }
 
   try {

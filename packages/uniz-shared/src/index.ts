@@ -19,6 +19,7 @@ export {
   resolveAccountEmail,
   normalizeAccountEmail,
   WEBADMIN_EMAIL,
+  WEBADMIN_PROTECTED_MESSAGE,
   WEBADMIN_ASSIGNMENT_MESSAGE,
 } from "./admin-role";
 export {
