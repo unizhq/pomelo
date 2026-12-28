@@ -102,6 +102,7 @@ model AcademicSemester {
   registrations       Registration[]
   electiveGroups      ElectiveGroup[]
   seatingArrangements SeatingArrangement[]
+  branchSubmissions   BranchSubmission[]
   createdAt           DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -136,6 +137,33 @@ model Faculty {
   updatedAt   DateTime @updatedAt
 
   @@index([department])
+}
+
+enum SubmissionStatus {
+  HOD_DRAFT
+  DEAN_REVIEW
+  COE_REVIEW
+  WEBADMIN_REVIEW
+  PUBLISHED
+  SENT_BACK
+}
+
+/** One branch's subject list on its way from the HOD to students. */
+model BranchSubmission {
+  id          String           @id @default(uuid()) @db.Uuid
+  semesterId  String
+  branch      String
+  status      SubmissionStatus @default(HOD_DRAFT)
+  note        String? // why it was sent back
+  uploadedBy  String
+  submittedAt DateTime?
+  publishedAt DateTime?
+  semester    AcademicSemester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([semesterId, branch])
+  @@index([status])
 }
 
 enum AllocationStatus {

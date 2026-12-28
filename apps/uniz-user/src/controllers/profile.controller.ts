@@ -1,3 +1,4 @@
+import { ENGINEERING_BRANCHES } from "@uniz/shared";
 import { Request, Response } from "express";
 import { prisma } from "../utils/prisma";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
@@ -1270,6 +1271,11 @@ async function usernameTaken(username: string): Promise<boolean> {
   return Boolean(student || admin);
 }
 
+const hodDepartmentCode = (department: unknown): string => {
+  const code = String(department || "").trim().toUpperCase();
+  return ({ CE: "CIVIL", ME: "MECH", AIML: "AI/ML" } as Record<string, string>)[code] || code;
+};
+
 export const createFacultyProfile = async (
   req: AuthenticatedRequest,
   res: Response,
@@ -1289,6 +1295,16 @@ export const createFacultyProfile = async (
     return res
       .status(403)
       .json({ code: ErrorCode.AUTH_FORBIDDEN, message: "Access denied" });
+  }
+
+  if (
+    String(req.body.role || "").toLowerCase() === "hod" &&
+    !(ENGINEERING_BRANCHES as readonly string[]).includes(hodDepartmentCode(department))
+  ) {
+    return res.status(400).json({
+      code: ErrorCode.VALIDATION_ERROR,
+      message: "A HOD needs one engineering department, for example CSE.",
+    });
   }
 
   const blocked = staffChangeBlocked(user, null, {
@@ -1509,11 +1525,14 @@ export const getTargetingData = async (req: Request, res: Response) => {
 
   try {
     let users: any[] = [];
-    if (target === "dean") {
-      users = await prisma.adminProfile.findMany({
-        where: { role: { equals: "dean", mode: "insensitive" } },
-        select: { username: true },
-      });
+    if (target === "dean" || target === "coe") {
+      // Deans and the COE may be directory admins or staff profiles.
+      const where = { role: { equals: target, mode: "insensitive" as const } };
+      const [admins, staff] = await Promise.all([
+        prisma.adminProfile.findMany({ where, select: { username: true } }),
+        prisma.facultyProfile.findMany({ where, select: { username: true, name: true } }),
+      ]);
+      users = [...new Map([...admins, ...staff].map((u) => [u.username.toLowerCase(), u])).values()];
     } else if (target === "webadmin") {
       users = await prisma.adminProfile.findMany({
         where: { role: { equals: "webadmin", mode: "insensitive" } },
@@ -3169,5 +3188,23 @@ export const bulkStudentCohortAction = async (
     return await handler(user, req.body, res, actionKey);
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/** Department and role of a staff account, for other services. */
+export const getInternalStaff = async (req: Request, res: Response) => {
+  const secret = (process.env.INTERNAL_SECRET || "uniz-core").trim();
+  if (req.headers["x-internal-secret"] !== secret) {
+    return res.status(403).json({ message: "Internal secret mismatch" });
+  }
+  try {
+    const staff = await prisma.facultyProfile.findFirst({
+      where: { username: { equals: String(req.params.username), mode: "insensitive" } },
+      select: { department: true, role: true },
+    });
+    if (!staff) return res.status(404).json({ message: "Not found" });
+    return res.json(staff);
+  } catch (e) {
+    return res.status(500).json({ message: "Staff lookup failed" });
   }
 };

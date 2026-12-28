@@ -4,7 +4,9 @@ import {
   normalizeAccountEmail,
   WEBADMIN_EMAIL,
   WEBADMIN_PROTECTED_MESSAGE,
+  resolveHodBranch,
 } from "@uniz/shared";
+import { sameBranch } from "../utils/branch.util";
 import prisma from "../utils/prisma.util";
 import {
   FACULTY_ADMIN_ROLES,
@@ -59,9 +61,12 @@ export const createFaculty = async (req: any, res: Response) => {
     );
     if (grantError) return res.status(403).json({ error: grantError });
 
-    // HODs can only create for their own department
+    // HODs can only create teaching staff in their own department
     if (user.role === "hod") {
-      // For now, let's just allow HODs to create faculty.
+      const teaching = ["FACULTY", "TEACHER"].includes(String(role || "FACULTY").toUpperCase());
+      if (!teaching || !sameBranch(department, resolveHodBranch(user))) {
+        return res.status(403).json({ error: "Permission denied" });
+      }
     } else if (user.role !== "webadmin" && user.role !== "dean") {
       return res.status(403).json({ error: "Permission denied" });
     }
@@ -101,6 +106,13 @@ export const updateFaculty = async (req: any, res: Response) => {
 
     if (!canEditFacultyEntry(user, existing.email)) {
       return res.status(403).json({ error: "Permission denied" });
+    }
+    // A HOD edits their own department only, and cannot move people out of it.
+    if (user.role === "hod") {
+      const branch = resolveHodBranch(user);
+      if (!sameBranch(existing.department, branch) || (department && !sameBranch(department, branch))) {
+        return res.status(403).json({ error: "Permission denied" });
+      }
     }
     // Editing your own entry must not change your role.
     if (

@@ -1,3 +1,5 @@
+import { resolveHodBranch } from "@uniz/shared";
+import { branchKey } from "../utils/branch.util";
 import { Response } from "express";
 import prisma from "../utils/prisma.util";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
@@ -57,7 +59,7 @@ export const importSubjects = async (req: AuthenticatedRequest, res: Response) =
       prisma.subject.findMany({ distinct: ["department"], select: { department: true } }),
     ]);
     const ownDepartment =
-      req.user!.role === "hod" ? req.user!.username.split("_")[1]?.toUpperCase() || "" : null;
+      req.user!.role === "hod" ? branchKey(resolveHodBranch(req.user as any)) : null;
     const result = validateSubjects(parsed.rows, {
       existing: new Map(existing.map((s) => [s.code, { department: s.department }])),
       departments: new Set([

@@ -15,7 +15,20 @@ export function validateRegistrationSubjectIds(
   subjectIds: string[],
   allocations: RegistrationAllocation[],
 ): RegistrationValidationResult {
+  if (!Array.isArray(subjectIds) || subjectIds.length === 0) {
+    return { ok: false, error: "Select at least one subject" };
+  }
   const selected = new Set(subjectIds);
+  if (selected.size !== subjectIds.length) {
+    return { ok: false, error: "A subject is selected more than once" };
+  }
+  const offered = new Set(allocations.map((a) => a.subjectId));
+  if (subjectIds.some((id) => !offered.has(id))) {
+    return {
+      ok: false,
+      error: "A selected subject is not offered to your branch and year. Refresh the page and try again.",
+    };
+  }
 
   const mandatoryMissing = allocations
     .filter((a) => a.isMandatory)

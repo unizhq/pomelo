@@ -1,5 +1,6 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
+import { branchKey, sameBranch } from "../utils/branch.util";
 import prisma from "../utils/prisma.util";
 import { ErrorCode } from "../shared/error-codes";
 import {
@@ -436,6 +437,74 @@ function assertHodOwnBranch(
   return hodBranch;
 }
 
+/** Branches whose subjects are going through HOD, Dean, COE and webadmin. */
+async function submissionBranches(semesterId: string): Promise<string[]> {
+  const rows = await prisma.branchSubmission.findMany({
+    where: { semesterId },
+    select: { branch: true },
+  });
+  return rows.map((r) => r.branch);
+}
+
+const IN_REVIEW_FLOW =
+  "This semester uses branch submissions. Use Branch subjects to review and publish it.";
+
+/**
+ * Direct edits must not slip past a review: only webadmin may edit a branch
+ * that has a submission, and a HOD only ever their own branch.
+ */
+async function subjectEditDenied(
+  user: AuthenticatedRequest["user"],
+  semesterId: string,
+  branch: string,
+): Promise<string | null> {
+  if (!user) return "Unauthorized";
+  if (String(user.role) === "hod" && !sameBranch(branch, resolveHodBranch(user))) {
+    return "Unauthorized for this branch";
+  }
+  if (isWebadmin(user)) return null;
+  const inReview = (await submissionBranches(semesterId)).some((b) => sameBranch(b, branch));
+  return inReview ? "Change these subjects by uploading the branch template again." : null;
+}
+
+/** The newest open semester that offers this branch and year. */
+async function openSemesterFor(branch?: string, year?: string) {
+  const open = await prisma.academicSemester.findMany({
+    where: { status: "REGISTRATION_OPEN" },
+    orderBy: { createdAt: "desc" },
+    include: {
+      branchAllocations: {
+        where: { isApproved: true },
+        select: { branch: true, academicYear: true },
+      },
+    },
+  });
+  const match = open.find((sem) =>
+    sem.branchAllocations.some(
+      (a) =>
+        sameBranch(a.branch, branch) &&
+        (!year || String(a.academicYear || "").toUpperCase() === year.toUpperCase()),
+    ),
+  );
+  if (!match) return null;
+  const { branchAllocations: _allocations, ...semester } = match;
+  return semester;
+}
+
+/** Branch and year as the student's own profile has them. */
+async function studentStanding(authorization: string | undefined) {
+  const res = await axios.get(`${GATEWAY_URL}/profile/student/me`, {
+    headers: { Authorization: authorization },
+    timeout: 8000,
+  });
+  const profile = res.data?.student || res.data;
+  return {
+    branch: branchKey(profile?.branch || profile?.department),
+    year: String(profile?.year || "").trim().toUpperCase(),
+    batch: String(profile?.batch || ""),
+  };
+}
+
 /** Branches that still need HOD sign-off before registration can open. */
 async function getPendingHodBranches(semesterId: string): Promise<string[]> {
   const allocations = await prisma.branchAllocation.findMany({
@@ -640,6 +709,10 @@ export const confirmDirectPublish = async (
     }
 
     await openSemesterRegistration(id, { force: true });
+    await prisma.branchSubmission.updateMany({
+      where: { semesterId: id as string },
+      data: { status: "PUBLISHED", publishedAt: new Date(), note: null },
+    });
     await redis.del(redisKey);
 
     await NOTIFY({
@@ -864,14 +937,16 @@ export const addSemesterSubjects = async (
     });
     if (!semester) return res.status(404).json({ error: "Semester not found" });
 
-    let list = subjects;
+    let list: any[] = Array.isArray(subjects) ? subjects : [];
     // HODs can only add subjects for their own branch
     if (user?.role === "hod") {
-      const hodBranch = user.username.split("_")[1]?.toUpperCase();
-      list = (subjects || []).filter(
-        (s: any) =>
-          String(s.department || s.branch || "").toUpperCase() === hodBranch,
+      list = list.filter((s: any) =>
+        sameBranch(s.department || s.branch, resolveHodBranch(user)),
       );
+    }
+    for (const s of list) {
+      const denied = await subjectEditDenied(user, id as string, s.department || s.branch);
+      if (denied) return res.status(403).json({ error: denied });
     }
 
     const added = await persistSemesterSubjects(id, semester.name, list || []);
@@ -1082,6 +1157,9 @@ export const uploadRegistrationSubjects = async (
       where: { id: semesterId },
     });
     if (!semester) return res.status(404).json({ error: "Semester not found" });
+    if ((await submissionBranches(semesterId)).length) {
+      return res.status(409).json({ error: IN_REVIEW_FLOW });
+    }
     const fileName = req.file.originalname.toLowerCase();
     const mime = req.file.mimetype.toLowerCase();
     const isCsv = fileName.endsWith(".csv") || mime.includes("csv");
@@ -1126,10 +1204,9 @@ export const uploadRegistrationSubjects = async (
         ),
       );
     }
-    const role = req.user?.role as string;
     const forceApprove =
       approve === true || approve === "true"
-        ? isWebadmin(req.user) || role === "coe"
+        ? isWebadmin(req.user)
         : false;
     const isDryRun = dryRun === true || dryRun === "true";
     const result = await upsertSemesterSubjectCatalog({
@@ -1149,18 +1226,6 @@ export const uploadRegistrationSubjects = async (
           })),
         ),
       );
-    }
-
-    if (!isDryRun && !forceApprove && semester.status === "DRAFT") {
-      await prisma.academicSemester.update({
-        where: { id: semesterId },
-        data: { status: "DEAN_REVIEW" },
-      });
-      await NOTIFY({
-        target: "dean",
-        title: "Action Required: Subject Catalog Review 🎓",
-        body: `Hello {{name}}, Webadmin uploaded subjects for "${semester.name}". Please review allocations and electives.`,
-      });
     }
 
     res.json(result);
@@ -1241,7 +1306,8 @@ export const getElectiveGroups = async (
   res: Response,
 ) => {
   const { id } = req.params;
-  const { branch } = req.query;
+  const branch =
+    req.user?.role === "hod" ? branchKey(resolveHodBranch(req.user)) : req.query.branch;
   try {
     const where: any = { semesterId: id };
     if (branch && branch !== "all") {
@@ -1277,6 +1343,8 @@ export const upsertElectiveGroup = async (
         .status(400)
         .json({ error: "groupCode and groupName required" });
     }
+    const denied = await subjectEditDenied(req.user, id as string, branch || "ALL");
+    if (denied) return res.status(403).json({ error: denied });
     const group = await prisma.electiveGroup.upsert({
       where: {
         semesterId_branch_groupCode: {
@@ -1314,6 +1382,10 @@ export const deleteElectiveGroup = async (
 ) => {
   const { groupId } = req.params;
   try {
+    const group = await prisma.electiveGroup.findUnique({ where: { id: groupId as string } });
+    if (!group) return res.status(404).json({ error: "Not found" });
+    const denied = await subjectEditDenied(req.user, group.semesterId, group.branch);
+    if (denied) return res.status(403).json({ error: denied });
     await prisma.electiveGroup.delete({ where: { id: groupId } });
     res.json({ success: true });
   } catch (error) {
@@ -1343,6 +1415,10 @@ export const advanceSemester = async (
       where: { id },
     });
     if (!semester) return res.status(404).json({ error: "Semester not found" });
+
+    if ((await submissionBranches(id)).length) {
+      return res.status(409).json({ error: IN_REVIEW_FLOW });
+    }
 
     const role = user.role as string;
     let nextStatus = semester.status as string;
@@ -1378,7 +1454,7 @@ export const advanceSemester = async (
             title: "Action Required: Subject Approval 🏛️",
             body: `Hello {{name}}, Dean approved "${semester.name}". Please review your branch subjects and electives.`,
           };
-        } else if (role !== "dean") {
+        } else if (isWebadmin(user)) {
           const pendingBranches = await getPendingHodBranches(id);
           if (pendingBranches.length > 0) {
             return res.status(400).json({
@@ -1435,12 +1511,11 @@ export const advanceSemester = async (
           });
         }
 
-        await openSemesterRegistration(id);
-        nextStatus = "REGISTRATION_OPEN";
+        nextStatus = "APPROVED";
         notify = {
-          target: "students",
-          title: "Semester Registration is LIVE! 🎓",
-          body: `Registration for "${semester.name}" is now open. Choose your subjects before the deadline.`,
+          target: "webadmin",
+          title: "Registration ready to publish",
+          body: `All HODs approved "${semester.name}".`,
         };
       } else {
         return res.status(403).json({ error: "Not authorized to approve" });
@@ -1596,12 +1671,8 @@ export const createAllocation = async (
 
   try {
     // Role Check
-    if (user?.role === "hod") {
-      const hodBranch = resolveHodBranch(user);
-      if (!hodBranch || branch.toUpperCase() !== hodBranch) {
-        return res.status(403).json({ error: "Unauthorized for this branch" });
-      }
-    }
+    const denied = await subjectEditDenied(user, semesterId, branch);
+    if (denied) return res.status(403).json({ error: denied });
 
     const allocation = await prisma.branchAllocation.create({
       data: {
@@ -1639,12 +1710,8 @@ export const deleteAllocation = async (
     if (!target) return res.status(404).json({ error: "Not found" });
 
     // Role Check
-    if (user?.role === "hod") {
-      const hodBranch = user.username.split("_")[1]?.toUpperCase();
-      if (target.branch.toUpperCase() !== hodBranch) {
-        return res.status(403).json({ error: "Unauthorized for this branch" });
-      }
-    }
+    const denied = await subjectEditDenied(user, target.semesterId, target.branch);
+    if (denied) return res.status(403).json({ error: denied });
 
     await prisma.branchAllocation.delete({
       where: { id },
@@ -1768,7 +1835,8 @@ export const getDeanAllocations = async (
   req: AuthenticatedRequest,
   res: Response,
 ) => {
-  const { branch } = req.params;
+  const branch =
+    req.user?.role === "hod" ? branchKey(resolveHodBranch(req.user)) : String(req.params.branch);
 
   try {
     const { semesterId, year, batch } = req.query;
@@ -1852,6 +1920,10 @@ export const updateAllocation = async (
     electiveLimit,
   } = req.body;
   try {
+    const target = await prisma.branchAllocation.findUnique({ where: { id } });
+    if (!target) return res.status(404).json({ error: "Not found" });
+    const denied = await subjectEditDenied(user, target.semesterId, target.branch);
+    if (denied) return res.status(403).json({ error: denied });
     const allocation = await prisma.branchAllocation.update({
       where: { id },
       data: {
@@ -1863,7 +1935,7 @@ export const updateAllocation = async (
                 .toUpperCase() || null
             : undefined,
         customCredits: customCredits ? Number(customCredits) : undefined,
-        isApproved: isApproved !== undefined ? isApproved : undefined,
+        isApproved: isWebadmin(user) && isApproved !== undefined ? isApproved : undefined,
         isMandatory: isMandatory !== undefined ? isMandatory : undefined,
         electiveGroupId:
           electiveGroupId !== undefined ? electiveGroupId : undefined,
@@ -1889,6 +1961,9 @@ export const approveBranchAllocation = async (
   const user = req.user;
 
   try {
+    if (semesterId && (await submissionBranches(semesterId)).length) {
+      return res.status(409).json({ error: IN_REVIEW_FLOW });
+    }
     const whereClause: any = { semesterId };
 
     if (allocationId) {
@@ -1935,10 +2010,9 @@ export const approveBranchAllocation = async (
         target = "hod";
         targetBranch = pendingBranches[0];
       } else {
-        await openSemesterRegistration(semesterId);
-        title = "Semester Registration is LIVE! 🎓";
-        message = `Hello {{name}}, your course registration for ${year || "upcoming semester"} is now open. Register before the deadline.`;
-        target = "students";
+        title = "Registration ready to publish";
+        message = "Every branch has approved its subjects.";
+        target = "webadmin";
       }
     }
 
@@ -1995,43 +2069,33 @@ export const getAvailableSubjects = async (
   let { branch, year } = req.query as { branch?: string; year?: string };
 
   try {
-    // Resolve branch/year from the student's own profile when not supplied,
-    // so the student UI doesn't need to know them up front.
-    if ((!branch || !year) && req.user?.role === "student") {
-      try {
-        const studentRes = await axios.get(
-          `${GATEWAY_URL}/profile/student/me`,
-          { headers: { Authorization: req.headers.authorization } },
-        );
-        const profileData = studentRes.data?.student || studentRes.data;
-        if (profileData) {
-          branch = branch || profileData.department || profileData.branch;
-          year = year || profileData.year;
-        }
-      } catch (e) {
-        console.warn("[Academics] available: profile resolve failed");
+    // A student is always read from their profile, never from the query.
+    if (req.user?.role === "student") {
+      const standing = await studentStanding(req.headers.authorization);
+      if (!standing.branch || !standing.year) {
+        return res.status(409).json({
+          error: "Your profile has no branch or year. Ask the office to update it, then try again.",
+        });
       }
+      branch = standing.branch;
+      year = standing.year;
     }
 
-    const openSem =
-      (await prisma.academicSemester.findFirst({
-        where: { status: "REGISTRATION_OPEN" },
-        orderBy: { createdAt: "desc" },
-      })) ||
-      (await prisma.academicSemester.findFirst({
-        where: {
-          status: { in: ["HOD_REVIEW", "DEAN_REVIEW", "APPROVED"] },
-        },
-        orderBy: { createdAt: "desc" },
-      }));
+    const branchKeyValue = branchKey(branch);
+    const openSem = await openSemesterFor(branchKeyValue, year);
 
     if (!openSem) {
-      return res.status(404).json({ error: "No active semester found" });
-    }
-
-    if (openSem.status !== "REGISTRATION_OPEN") {
+      const upcoming = await prisma.academicSemester.findFirst({
+        where: {
+          status: { in: ["REGISTRATION_OPEN", "HOD_REVIEW", "DEAN_REVIEW", "APPROVED", "DRAFT"] },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (!upcoming) {
+        return res.status(404).json({ error: "No active semester found" });
+      }
       return res.status(200).json({
-        semester: openSem,
+        semester: upcoming,
         subjects: [],
         alreadyRegistered: false,
         isOpen: false,
@@ -2040,11 +2104,8 @@ export const getAvailableSubjects = async (
 
     const window = getRegistrationWindowState(openSem);
 
-    const branchUpper = (branch as string)?.toUpperCase();
-
     const where: any = {
       semesterId: openSem.id,
-      branch: { equals: branchUpper, mode: "insensitive" },
       status: "APPROVED",
       isApproved: true,
     };
@@ -2054,12 +2115,9 @@ export const getAvailableSubjects = async (
       where.academicYear = { equals: year as string, mode: "insensitive" };
     }
 
-    const subjects = await prisma.branchAllocation.findMany({
-      where,
-      include: {
-        subject: true,
-      },
-    });
+    const subjects = (
+      await prisma.branchAllocation.findMany({ where, include: { subject: true } })
+    ).filter((a) => sameBranch(a.branch, branchKeyValue));
 
     // 3. Check if current student has registrations for this semester
     const registrationCount = await prisma.registration.count({
@@ -2074,35 +2132,22 @@ export const getAvailableSubjects = async (
     });
 
     // 4. Elective groups for this branch/year (for grouped UI rendering)
-    const electiveGroups = await prisma.electiveGroup.findMany({
-      where: {
-        semesterId: openSem.id,
-        AND: [
-          {
-            OR: [
-              { branch: { equals: branchUpper, mode: "insensitive" } },
-              { branch: "ALL" },
-            ],
-          },
+    const electiveGroups = (
+      await prisma.electiveGroup.findMany({
+        where: {
+          semesterId: openSem.id,
           ...(year
-            ? [
-                {
-                  OR: [
-                    {
-                      academicYear: {
-                        equals: year as string,
-                        mode: "insensitive" as const,
-                      },
-                    },
-                    { academicYear: "" },
-                    { academicYear: null as any },
-                  ],
-                },
-              ]
-            : []),
-        ],
-      },
-    });
+            ? {
+                OR: [
+                  { academicYear: { equals: year, mode: "insensitive" as const } },
+                  { academicYear: "" },
+                  { academicYear: null },
+                ],
+              }
+            : {}),
+        },
+      })
+    ).filter((g) => g.branch === "ALL" || sameBranch(g.branch, branchKeyValue));
 
     res.json({
       semester: openSem,
@@ -2135,15 +2180,23 @@ export const registerSubjects = async (
 
   if (!user) return res.status(401).json({ error: "Unauthorized" });
 
+  if (user.role !== "student") {
+    return res.status(403).json({ error: "Only students can register for subjects" });
+  }
+
   const studentId = normalizeStudentId(user.username);
 
   try {
-    // 1. Get current registration-open semester
-    const sem = await prisma.academicSemester.findFirst({
-      where: { status: "REGISTRATION_OPEN" },
-      orderBy: { createdAt: "desc" },
-    });
+    // 1. The student's own branch and year decide which semester and subjects apply.
+    const standing = await studentStanding(req.headers.authorization).catch(() => null);
+    if (!standing?.branch || !standing.year) {
+      return res.status(503).json({
+        error: "Your branch and year could not be read, so nothing was saved. Try again shortly.",
+      });
+    }
+    const { branch: studentBranch, year: studentYear, batch: studentBatch } = standing;
 
+    const sem = await openSemesterFor(studentBranch, studentYear);
     if (!sem) {
       return res.status(403).json({ error: "Registration is not open" });
     }
@@ -2170,52 +2223,17 @@ export const registerSubjects = async (
       });
     }
 
-    // 2. Fetch student details to get branch (department) and year
-    let studentBranch = (user as any).department;
-    let studentYear = (user as any).year;
-    let studentBatch = "";
-
-    try {
-      const studentRes = await axios.get(`${GATEWAY_URL}/profile/student/me`, {
-        headers: { Authorization: req.headers.authorization },
-      });
-      console.log(`[ACADEMICS] Registration profile fetch:`, studentRes.data);
-
-      const profileData = studentRes.data?.student || studentRes.data;
-      if (profileData) {
-        studentBranch =
-          profileData.department || profileData.branch || studentBranch;
-        studentYear = profileData.year || studentYear;
-        studentBatch = profileData.batch || "";
-      }
-    } catch (err) {
-      console.warn(
-        "Failed to fetch student profile details, falling back to basic checks",
-      );
-    }
-
-    console.log(
-      `[ACADEMICS] Validating registration for Branch: ${studentBranch}, Year: ${studentYear}`,
-    );
-
-    const allocations = await prisma.branchAllocation.findMany({
-      where: {
-        semesterId: sem.id,
-        ...(studentBranch
-          ? { branch: { equals: studentBranch, mode: "insensitive" } }
-          : {}),
-        ...(studentYear
-          ? { academicYear: { equals: studentYear, mode: "insensitive" } }
-          : {}),
-        isApproved: true,
-      },
-      include: { subject: true },
-    });
-
-    // If we didn't have studentBranch, infer it from the first allocation for validation
-    if (!studentBranch && allocations.length > 0) {
-      studentBranch = allocations[0].branch;
-    }
+    // 2. Only approved subjects of this branch and year can be chosen.
+    const allocations = (
+      await prisma.branchAllocation.findMany({
+        where: {
+          semesterId: sem.id,
+          academicYear: { equals: studentYear, mode: "insensitive" },
+          isApproved: true,
+        },
+        include: { subject: true },
+      })
+    ).filter((a) => sameBranch(a.branch, studentBranch));
 
     // Check mandatory subjects and elective group limits (shared with bulk import)
     const validation = validateRegistrationSubjectIds(subjectIds, allocations);
@@ -2228,6 +2246,8 @@ export const registerSubjects = async (
 
     // 3. Perform subject registration (atomic — block duplicate semester enrollments)
     await prisma.$transaction(async (tx) => {
+      // Two submits at once would both pass the count below without this.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`register:${sem.id}:${studentId}`}))`;
       const lockedCount = await tx.registration.count({
         where: {
           studentId: { equals: studentId, mode: "insensitive" },
@@ -2276,10 +2296,6 @@ export const registerSubjects = async (
             semester: academicSem,
           };
 
-          if (firstSubject.department) {
-            updateData.branch = firstSubject.department;
-          }
-
           const updateRes = await axios.put(
             `${GATEWAY_URL}/profile/admin/student/${encodeURIComponent(user.username)}`,
             updateData,
@@ -2291,11 +2307,10 @@ export const registerSubjects = async (
             },
           );
           console.log(
-            "✅ Student %s profile updated to %s %s (%s)",
+            "Student %s profile updated to %s %s",
             sanitizeLog(user.username),
             sanitizeLog(academicYear),
             sanitizeLog(academicSem),
-            sanitizeLog(updateData.branch || "no branch update"),
           );
         } catch (profileError: any) {
           console.warn("User Profile Update Failed:", profileError.message);
@@ -2314,15 +2329,7 @@ export const registerSubjects = async (
       orderBy: { subject: { code: "asc" } },
     });
 
-    const regAllocations = await prisma.branchAllocation.findMany({
-      where: {
-        semesterId: sem.id,
-        subjectId: { in: registered.map((r) => r.subjectId) },
-        ...(studentBranch
-          ? { branch: { equals: studentBranch, mode: "insensitive" } }
-          : {}),
-      },
-    });
+    const regAllocations = allocations;
     const allocBySubject = new Map(regAllocations.map((a) => [a.subjectId, a]));
 
     const confirmation = {
@@ -2505,7 +2512,9 @@ export const exportAcademicData = async (
     return res.status(403).json({ error: "Not authorized" });
   }
 
-  const { type, branch, semesterId, batch } = req.query;
+  const { type, semesterId, batch } = req.query;
+  const branch =
+    role === "hod" ? branchKey(resolveHodBranch(user)) || "UNASSIGNED" : req.query.branch;
 
   try {
     const workbook = new ExcelJS.Workbook();

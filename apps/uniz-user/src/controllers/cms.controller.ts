@@ -292,3 +292,23 @@ export const toggleVisibility = async (
     return res.status(500).json({ success: false });
   }
 };
+
+const internalCaller = (req: AuthenticatedRequest) =>
+  req.headers["x-internal-secret"] === (process.env.INTERNAL_SECRET || "uniz-core").trim();
+
+/** Notice board entry raised by another service, such as registration opening. */
+export const createInternalNotice = async (req: AuthenticatedRequest, res: Response) => {
+  if (!internalCaller(req)) return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN });
+  const title = String(req.body?.title || "").trim().slice(0, 200);
+  const content = String(req.body?.content || "").trim().slice(0, 2000);
+  if (!title || !content) return res.status(400).json({ message: "title and content are required" });
+  try {
+    const update = await prisma.publicNotification.create({
+      data: { title, content, link: req.body?.link || null, isVisible: true },
+    });
+    await redis.del(publicNotificationsCacheKey());
+    return res.status(201).json({ success: true, update });
+  } catch (e) {
+    return res.status(500).json({ success: false });
+  }
+};

@@ -54,7 +54,7 @@ export function SemesterSubjectImportPanel({
       } else {
         setPreview(null);
         setFile(null);
-        toast.success("Subject plan submitted for review");
+        toast.success("Subject plan saved. Students see it after you publish.");
         onSubmitted?.();
       }
     } finally {
@@ -68,8 +68,7 @@ export function SemesterSubjectImportPanel({
         {semester.batch
           ? `Upload one row per subject for batch ${semester.batch}.`
           : "Upload one row per subject, including its batch."}{" "}
-        Review validation first; submitting sends the plan into the Dean/HOD
-        review flow. Students still choose and register their own subjects in
+        Review validation first. Saving keeps the semester unpublished. Students still choose and register their own subjects in
         the Register tab — this upload never enrolls them.
       </p>
 
@@ -198,7 +197,7 @@ export function SemesterSubjectImportPanel({
             onClick={() => upload(false)}
           >
             {busy && <Loader2 size={15} className="animate-spin" />}
-            Submit subject plan for review
+            Save subject plan
           </Button>
         </div>
       )}

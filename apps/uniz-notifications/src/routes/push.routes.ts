@@ -162,7 +162,7 @@ router.post("/push/send", requireAuth, requireAdmin, async (req, res) => {
         branch: "all",
         year,
       });
-    } else if (["dean", "hod", "students"].includes(t)) {
+    } else if (["dean", "coe", "webadmin", "hod", "students"].includes(t)) {
       targetUsers = await fetchTargeting({ target: t, branch, year });
     } else if (t === "all") {
       const [students, faculty, deans] = await Promise.all([
@@ -174,7 +174,7 @@ router.post("/push/send", requireAuth, requireAdmin, async (req, res) => {
     } else {
       return res.status(400).json({
         error:
-          "target must be one of: user, batch, year, all, dean, hod, students",
+          "target must be one of: user, batch, year, all, dean, coe, webadmin, hod, students",
       });
     }
 

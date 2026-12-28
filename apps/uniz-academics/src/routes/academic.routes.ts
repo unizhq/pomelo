@@ -76,6 +76,17 @@ import {
   deleteFaculty,
   updateFacultyRole,
 } from "../controllers/faculty.controller";
+import {
+  downloadBranchTemplate,
+  forwardSubmissions,
+  getSubmission,
+  listSubmissions,
+  publishSubmissions,
+  sendBackSubmission,
+  submitToDean,
+  uploadBranchSubjects,
+} from "../controllers/branch-submission.controller";
+import { hodOwnStudentOnly } from "../middlewares/hod-student.middleware";
 import { authMiddleware } from "../middlewares/auth.middleware";
 import multer from "multer";
 import { getSubjectTemplate, importSubjects } from "../controllers/subject-import.controller";
@@ -102,12 +113,12 @@ router.use(routerRateLimiter);
 router.use(authMiddleware);
 
 // Grades
-router.get("/grades", getGrades);
+router.get("/grades", hodOwnStudentOnly, getGrades);
 router.get("/grades/batch", getBatchGrades);
 router.post("/grades/add", addGrades);
 router.put("/grades/bulk-update", bulkUpdateGrades);
 router.get("/grades/template", requireStaff, getGradesTemplate);
-router.get("/grades/download/:semesterId", downloadGrades);
+router.get("/grades/download/:semesterId", hodOwnStudentOnly, downloadGrades);
 router.post(
   "/grades/upload",
   (req, res, next) => {
@@ -131,10 +142,10 @@ router.get("/grades/publish/progress", getPublishProgress);
 router.get("/attendance/publish/progress", getPublishProgress);
 
 // Attendance
-router.get("/attendance", getAttendance);
+router.get("/attendance", hodOwnStudentOnly, getAttendance);
 router.post("/attendance/add", addAttendance);
 router.get("/attendance/template", requireStaff, getAttendanceTemplate);
-router.get("/attendance/download/:semesterId", downloadAttendance);
+router.get("/attendance/download/:semesterId", hodOwnStudentOnly, downloadAttendance);
 router.post("/attendance/upload", upload.single("file"), uploadAttendance);
 router.post(
   "/attendance/publish-email",
@@ -149,6 +160,20 @@ router.get("/subjects/template", getSubjectTemplate);
 router.post("/subjects/import", upload.single("file"), importSubjects);
 router.put("/subjects/:id", updateSubject);
 router.delete("/subjects/:id", deleteSubject);
+
+// Branch subject lists: HOD -> Dean -> COE -> webadmin -> students
+router.get("/branch-submissions", listSubmissions);
+router.post("/branch-submissions/:semesterId/forward", forwardSubmissions);
+router.post("/branch-submissions/:semesterId/publish", publishSubmissions);
+router.get("/branch-submissions/:semesterId/:branch", getSubmission);
+router.get("/branch-submissions/:semesterId/:branch/template", downloadBranchTemplate);
+router.post(
+  "/branch-submissions/:semesterId/:branch/upload",
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }).single("file"),
+  uploadBranchSubjects,
+);
+router.post("/branch-submissions/:semesterId/:branch/submit", submitToDean);
+router.post("/branch-submissions/:semesterId/:branch/send-back", sendBackSubmission);
 
 // Registration Workflow
 router.get("/semester", getSemesters);
@@ -189,8 +214,8 @@ router.delete("/dean/allocation/:id", requireRoles(SEMESTER_REVIEW_ROLES), delet
 
 router.get("/student/available", getAvailableSubjects);
 router.post("/student/register", registerSubjects);
-router.get("/student/current/:studentId", getCurrentSubjects);
-router.get("/student/registration/pdf", downloadRegistrationPdf);
+router.get("/student/current/:studentId", hodOwnStudentOnly, getCurrentSubjects);
+router.get("/student/registration/pdf", hodOwnStudentOnly, downloadRegistrationPdf);
 router.get("/registrations/pdf/bulk", downloadBulkRegistrationPdfs);
 router.get("/registrations/pdf/jobs/:jobId", getRegistrationPdfJobStatus);
 router.get(

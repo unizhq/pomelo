@@ -133,7 +133,7 @@ export default function DirectPublishModal({
     >
       <div className="space-y-6">
         <Alert tone="warning" title="Skips the approval chain">
-          Skips Dean and HOD approval and opens course registration for all
+          Skips HOD, Dean and COE review and opens course registration for all
           students immediately. A verification code is sent to your registered
           email before this action runs.
         </Alert>
