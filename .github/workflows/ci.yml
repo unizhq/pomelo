@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     name: Format check
@@ -30,7 +35,6 @@ jobs:
   lint:
     name: Lint frontends
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
@@ -42,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Lint landing (advisory until debt cleared)
+      - name: Lint landing
         run: npm run lint -w uniz-landing
 
   hex:
@@ -68,7 +72,6 @@ jobs:
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
@@ -86,7 +89,7 @@ jobs:
       - name: Build shared package
         run: npm run build:shared
 
-      - name: Typecheck portal (advisory until debt cleared)
+      - name: Typecheck portal
         run: npm run typecheck -w uniz
 
   test:

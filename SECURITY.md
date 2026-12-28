@@ -13,6 +13,6 @@ We provide security updates for the following versions of UniZ:
 
 If you discover a security vulnerability in UniZ, please report it to us as soon as possible. We take security seriously and will investigate all reports.
 
-Please do not open a public issue for security vulnerabilities. Instead, contact the project maintainers directly.
+Please do not open a public issue for security vulnerabilities. Instead, email **uniz@rguktong.ac.in** with a description, steps to reproduce, and the potential impact.
 
 We will acknowledge your report and keep you informed of our progress in resolving the issue. We appreciate your help in keeping UniZ secure.
