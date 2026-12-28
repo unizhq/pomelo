@@ -4,7 +4,9 @@ import { adminInputClass } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "@/utils/toast-ref";
+import { BulkEditDialog } from "./BulkEditDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { downloadFile, parseImport, toCsv } from "./dataFile";
 import { DataGrid } from "./DataGrid";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { RowDrawer } from "./RowDrawer";
@@ -12,12 +14,12 @@ import { SqlPanel, type SqlResult } from "./SqlPanel";
 import { TableSidebar } from "./TableSidebar";
 import {
   DbAdminError,
-  deleteRow,
-  insertRow,
+  MAX_BULK_ROWS,
+  bulkRows,
+  exportRows,
   listRows,
   listSchemas,
   listTables,
-  updateRow,
   type ColumnInfo,
   type FilterOp,
   type TableSummary,
@@ -87,6 +89,9 @@ export default function DatabaseBrowser({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{ name: string; rows: Record<string, unknown>[] } | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   const searchReady = useRef(false);
   const rowsRequest = useRef(0);
 
@@ -261,22 +266,31 @@ export default function DatabaseBrowser({
     setSaving(true);
     const currentRows = buildDisplayRows(columns, rows, drafts, edits);
     try {
-      for (const draft of draftSnapshot) {
-        const values: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(draft.values)) {
-          if (value === undefined || value === "") continue;
-          values[key] = value;
-        }
-        await insertRow(databaseId, { schema, table, values });
-        setDrafts((prev) => prev.filter((item) => item.key !== draft.key));
+      // Each batch is one transaction, so a failed row saves none of its batch.
+      for (let start = 0; start < draftSnapshot.length; start += MAX_BULK_ROWS) {
+        const batch = draftSnapshot.slice(start, start + MAX_BULK_ROWS);
+        const values = batch.map((draft) =>
+          Object.fromEntries(Object.entries(draft.values).filter(([, value]) => value !== undefined && value !== "")),
+        );
+        await bulkRows(databaseId, { schema, table, action: "insert", rows: values });
+        const done = new Set(batch.map((draft) => draft.key));
+        setDrafts((prev) => prev.filter((item) => !done.has(item.key)));
       }
-      for (const [key, values] of Object.entries(editSnapshot)) {
+      const updates = Object.entries(editSnapshot).flatMap(([key, values]) => {
         const match = currentRows.find((item) => item.key === key);
-        if (!match?.primaryKey) continue;
-        await updateRow(databaseId, { schema, table, primaryKey: match.primaryKey, values });
+        return match?.primaryKey ? [{ key, primaryKey: match.primaryKey, values }] : [];
+      });
+      for (let start = 0; start < updates.length; start += MAX_BULK_ROWS) {
+        const batch = updates.slice(start, start + MAX_BULK_ROWS);
+        await bulkRows(databaseId, {
+          schema,
+          table,
+          action: "update",
+          rows: batch.map(({ primaryKey, values }) => ({ primaryKey, values })),
+        });
         setEdits((prev) => {
           const next = { ...prev };
-          delete next[key];
+          batch.forEach(({ key }) => delete next[key]);
           return next;
         });
       }
@@ -307,25 +321,25 @@ export default function DatabaseBrowser({
     setSaving(true);
     const keys = Array.from(selected);
     try {
-      for (const key of keys) {
-        if (key.startsWith("new:")) {
-          setDrafts((prev) => prev.filter((draft) => draft.key !== key));
-          continue;
-        }
+      const saved = keys.flatMap((key) => {
         const match = displayRows.find((row) => row.key === key);
-        if (!match?.primaryKey) continue;
-        await deleteRow(databaseId, {
+        return match?.primaryKey ? [{ key, primaryKey: match.primaryKey }] : [];
+      });
+      if (saved.length > 0) {
+        await bulkRows(databaseId, {
           schema,
           table,
-          primaryKey: match.primaryKey,
+          action: "delete",
+          keys: saved.map((row) => row.primaryKey),
           confirm: "DELETE",
         });
-        setEdits((prev) => {
-          const next = { ...prev };
-          delete next[key];
-          return next;
-        });
       }
+      setDrafts((prev) => prev.filter((draft) => !selected.has(draft.key)));
+      setEdits((prev) => {
+        const next = { ...prev };
+        keys.forEach((key) => delete next[key]);
+        return next;
+      });
       setSelected(new Set());
       if (detailKey && keys.includes(detailKey)) setDetailKey(null);
       toast.success(keys.length === 1 ? "The record was removed." : "The selected records were removed.");
@@ -336,6 +350,107 @@ export default function DatabaseBrowser({
     } finally {
       setSaving(false);
       setConfirmDelete(false);
+    }
+  }
+
+  // Selection only covers rows on screen, so a new page or filter clears it.
+  useEffect(() => {
+    setSelected(new Set());
+  }, [appliedSearch, filters, offset, pageSize, sort]);
+
+  const selectedSaved = displayRows.filter((row) => selected.has(row.key) && row.primaryKey);
+  const writableColumns = columns.filter((column) => column.input !== "binary");
+
+  function duplicateSelected() {
+    const copies = displayRows
+      .filter((row) => selected.has(row.key))
+      .map((row) => ({
+        key: `new:${newId()}`,
+        values: Object.fromEntries(
+          writableColumns
+            .filter((column) => !column.isPrimaryKey && row.values[column.name] !== null)
+            .map((column) => [column.name, row.values[column.name]]),
+        ),
+      }));
+    setDrafts((prev) => [...copies, ...prev]);
+    setSelected(new Set());
+    toast.success("Copies added as new rows. Check them, then save.");
+  }
+
+  async function applyBulkEdit(column: string, value: unknown) {
+    setSaving(true);
+    try {
+      await bulkRows(databaseId, {
+        schema,
+        table,
+        action: "update",
+        rows: selectedSaved.map((row) => ({ primaryKey: row.primaryKey!, values: { [column]: value } })),
+      });
+      toast.success("The selected records were updated.");
+      setBulkEditOpen(false);
+      setSelected(new Set());
+      setReloadToken((token) => token + 1);
+    } catch (err: unknown) {
+      toast.error(errorText(err, "The records could not be updated."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function exportAs(format: "csv" | "json") {
+    try {
+      let names = columns.map((column) => column.name);
+      let data = displayRows.filter((row) => selected.has(row.key)).map((row) => row.values);
+      if (data.length === 0) {
+        const result = await exportRows(databaseId, {
+          schema,
+          table,
+          search: appliedSearch || undefined,
+          sort: sort?.column,
+          direction: sort?.direction,
+          filters,
+        });
+        names = result.columns;
+        data = result.rows;
+        if (result.total > data.length) {
+          toast.error(`Only the first ${data.length} of ${result.total} rows were exported. Filter to get the rest.`);
+        }
+      }
+      downloadFile(
+        `${schema}.${table}.${format}`,
+        format === "csv" ? "text/csv;charset=utf-8" : "application/json",
+        format === "csv" ? toCsv(names, data) : JSON.stringify(data, null, 2),
+      );
+    } catch (err: unknown) {
+      toast.error(errorText(err, "The rows could not be exported."));
+    }
+  }
+
+  async function readImport(file: File) {
+    try {
+      const parsed = parseImport(file.name, await file.text(), writableColumns.map((column) => column.name));
+      if (parsed.length > MAX_BULK_ROWS) {
+        toast.error(`Import at most ${MAX_BULK_ROWS} rows at once. This file has ${parsed.length}.`);
+        return;
+      }
+      setPendingImport({ name: file.name, rows: parsed });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "The file could not be read.");
+    }
+  }
+
+  async function runImport() {
+    if (!pendingImport) return;
+    setSaving(true);
+    try {
+      const result = await bulkRows(databaseId, { schema, table, action: "insert", rows: pendingImport.rows });
+      toast.success(`${result.count} ${result.count === 1 ? "row was" : "rows were"} added.`);
+      setPendingImport(null);
+      setReloadToken((token) => token + 1);
+    } catch (err: unknown) {
+      toast.error(errorText(err, "The rows could not be imported."));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -451,17 +566,50 @@ export default function DatabaseBrowser({
                     </button>
                   ) : null}
                 </div>
+                <div className="flex shrink-0 items-center gap-2 overflow-x-auto min-[900px]:contents">
                 <Button type="button" variant="ghost" size="icon" aria-label="Refresh" disabled={!table || loading} onClick={() => void loadRows()}>
                   <RefreshCw size={16} strokeWidth={1.75} aria-hidden />
                 </Button>
                 <Button type="button" variant="outline" size="compact" disabled={!table || columns.length === 0} onClick={() => setDrafts((prev) => [{ key: `new:${newId()}`, values: {} }, ...prev])}>
                   Add record
                 </Button>
+                <Button type="button" variant="outline" size="compact" disabled={!table || columns.length === 0 || saving} onClick={() => importInput.current?.click()}>
+                  Import
+                </Button>
+                <input
+                  ref={importInput}
+                  type="file"
+                  accept=".csv,.json,text/csv,application/json"
+                  className="hidden"
+                  aria-label="Import a CSV or JSON file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void readImport(file);
+                  }}
+                />
+                <Button type="button" variant="ghost" size="compact" disabled={!table || columns.length === 0} onClick={() => void exportAs("csv")}>
+                  {selectedCount > 0 ? "Selected as CSV" : "Export CSV"}
+                </Button>
+                <Button type="button" variant="ghost" size="compact" disabled={!table || columns.length === 0} onClick={() => void exportAs("json")}>
+                  {selectedCount > 0 ? "Selected as JSON" : "Export JSON"}
+                </Button>
+                {selectedCount > 0 ? (
+                  <>
+                    <Button type="button" variant="outline" size="compact" disabled={saving || selectedSaved.length === 0} onClick={() => setBulkEditOpen(true)}>
+                      Set value
+                    </Button>
+                    <Button type="button" variant="outline" size="compact" disabled={saving} onClick={duplicateSelected}>
+                      Duplicate
+                    </Button>
+                  </>
+                ) : null}
                 {selectedCount > 0 ? (
                   <Button type="button" variant="destructive" size="compact" disabled={saving} onClick={() => setConfirmDelete(true)}>
                     Delete {selectedCount} {selectedCount === 1 ? "record" : "records"}
                   </Button>
                 ) : null}
+                </div>
                 <div className="ml-auto flex items-center gap-2">
                   {pending ? (
                     <Button type="button" variant="ghost" size="compact" disabled={saving} onClick={() => setConfirmDiscard(true)}>
@@ -633,6 +781,30 @@ export default function DatabaseBrowser({
           onConfirm={() => void removeSelected()}
           onClose={() => {
             if (!saving) setConfirmDelete(false);
+          }}
+        />
+      ) : null}
+      {bulkEditOpen ? (
+        <BulkEditDialog
+          columns={writableColumns.filter((column) => !column.isPrimaryKey)}
+          count={selectedSaved.length}
+          busy={saving}
+          onApply={(column, value) => void applyBulkEdit(column, value)}
+          onClose={() => {
+            if (!saving) setBulkEditOpen(false);
+          }}
+        />
+      ) : null}
+      {pendingImport ? (
+        <ConfirmDialog
+          title={`Import ${pendingImport.rows.length} ${pendingImport.rows.length === 1 ? "row" : "rows"}?`}
+          body={`Rows from ${pendingImport.name} are added to ${schema}.${table}. If any row fails, none are added.`}
+          confirmLabel="Import"
+          tone="primary"
+          busy={saving}
+          onConfirm={() => void runImport()}
+          onClose={() => {
+            if (!saving) setPendingImport(null);
           }}
         />
       ) : null}

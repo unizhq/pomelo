@@ -13,7 +13,9 @@ import { defaultColumnWidth, formatCell, type DisplayRow, typeLabel } from "./mo
 const FILTER_OPTIONS: { id: FilterOp; label: string }[] = [
   { id: "eq", label: "equals" },
   { id: "contains", label: "contains" },
+  { id: "ne", label: "is not" },
   { id: "isnull", label: "is null" },
+  { id: "notnull", label: "is not null" },
   { id: "gt", label: "greater than" },
   { id: "lt", label: "less than" },
 ];
@@ -73,7 +75,7 @@ function FilterPopover({
       style={{ top: box.bottom + 4, left: Math.max(8, left) }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (op !== "isnull" && !value.trim()) return;
+        if (op !== "isnull" && op !== "notnull" && !value.trim()) return;
         onApply(op, value.trim());
       }}
     >
@@ -93,7 +95,7 @@ function FilterPopover({
           ))}
         </select>
       </label>
-      {op === "isnull" ? null : (
+      {op === "isnull" || op === "notnull" ? null : (
         <label className="mt-2 block">
           <span className="mb-1 block text-caption text-text-2">Value</span>
           <input

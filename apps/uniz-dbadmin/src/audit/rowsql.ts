@@ -7,7 +7,7 @@ export interface ColumnRef {
   dataType: string;
 }
 
-export type FilterOp = "eq" | "contains" | "isnull" | "gt" | "lt";
+export type FilterOp = "eq" | "ne" | "contains" | "isnull" | "notnull" | "gt" | "lt";
 
 export interface ColumnFilter {
   column: string;
@@ -26,7 +26,7 @@ export interface RowQuery {
   offset: number;
 }
 
-const FILTER_OPS = new Set<FilterOp>(["eq", "contains", "isnull", "gt", "lt"]);
+const FILTER_OPS = new Set<FilterOp>(["eq", "ne", "contains", "isnull", "notnull", "gt", "lt"]);
 const MAX_FILTERS = 8;
 const MAX_FILTER_VALUE = 500;
 
@@ -41,7 +41,7 @@ function pushFilter(out: ColumnFilter[], columnRaw: unknown, opRaw: unknown, val
   if (!isFilterOp(opText)) throw new DbAdminError(400, "That filter is not supported.");
   const value = valueRaw == null ? "" : String(valueRaw);
   if (value.length > MAX_FILTER_VALUE) throw new DbAdminError(400, "That filter is too long.");
-  if (opText !== "isnull" && !value.trim()) return;
+  if (opText !== "isnull" && opText !== "notnull" && !value.trim()) return;
   out.push({ column, op: opText, value: value.trim() });
 }
 
@@ -107,6 +107,7 @@ function predicate(column: ColumnRef, filter: ColumnFilter, values: unknown[]): 
   if ((filter.value?.length ?? 0) > MAX_FILTER_VALUE) throw new DbAdminError(400, "That filter is too long.");
   const ident = quoteIdent(column.name);
   if (filter.op === "isnull") return `${ident} IS NULL`;
+  if (filter.op === "notnull") return `${ident} IS NOT NULL`;
   const value = filter.value ?? "";
   if (filter.op === "contains") {
     values.push(`%${value}%`);
@@ -115,6 +116,10 @@ function predicate(column: ColumnRef, filter: ColumnFilter, values: unknown[]): 
   if (filter.op === "eq") {
     values.push(value);
     return `${ident}::text = $${values.length}`;
+  }
+  if (filter.op === "ne") {
+    values.push(value);
+    return `${ident}::text IS DISTINCT FROM $${values.length}`;
   }
   const cast = safeCast(compareCast(column.dataType));
   values.push(value);
