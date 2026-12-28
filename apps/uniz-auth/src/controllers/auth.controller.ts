@@ -907,7 +907,7 @@ export const adminResetPassword = async (req: Request, res: Response) => {
 };
 
 export const signup = async (req: Request, res: Response) => {
-  const { username, password, role, email } = req.body;
+  const { username, password, role, email, mustChangePassword } = req.body;
   const isInternal = isValidInternalSecret(req.headers["x-internal-secret"]);
 
   if (!isInternal) {
@@ -986,7 +986,8 @@ export const signup = async (req: Request, res: Response) => {
           String(username || "")
             .trim()
             .toLowerCase() !== "webadmin" &&
-          isIssuedPasswordTemplate(password, username),
+          (mustChangePassword === true ||
+            isIssuedPasswordTemplate(password, username)),
       },
     });
 

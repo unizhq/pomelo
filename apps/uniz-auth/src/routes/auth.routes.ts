@@ -81,6 +81,7 @@ const SignupSchema = z.object({
   password: z.string().min(6),
   role: z.string().default("student"),
   email: z.string().email().optional(),
+  mustChangePassword: z.boolean().optional(),
 });
 
 const GlobalAdminResetSchema = z.object({
