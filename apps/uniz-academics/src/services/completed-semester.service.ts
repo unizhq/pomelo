@@ -11,6 +11,7 @@
  */
 import * as ExcelJS from "exceljs";
 import prisma from "../utils/prisma.util";
+import { branchKey } from "../utils/branch.util";
 import { GRADE_MAP, mapGradeToPoint } from "../utils/helpers.util";
 import { buildSubjectSnapshot } from "../utils/subject-snapshot.util";
 
@@ -748,7 +749,10 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-export async function applyCompletedSemester(parsed: ParsedCompleted) {
+export async function applyCompletedSemester(
+  parsed: ParsedCompleted,
+  profiles: ValidationContext["profiles"] = new Map(),
+) {
   const { meta, semesterId } = parsed;
   const created = { subjects: 0, registrations: 0, grades: 0, attendance: 0, remedials: 0 };
   const updated = { grades: 0, attendance: 0, remedials: 0 };
@@ -791,10 +795,11 @@ export async function applyCompletedSemester(parsed: ParsedCompleted) {
         const branch = allocationBranch(s.branch);
         await tx.branchAllocation.upsert({
           where: {
-            branch_subjectId_semesterId: {
+            branch_subjectId_semesterId_academicYear: {
               branch,
               subjectId: idByCode.get(s.code)!,
               semesterId: semesterId,
+              academicYear: meta.year,
             },
           },
           update: { subjectType: s.type, batch: meta.batch, academicYear: meta.year },
@@ -837,6 +842,7 @@ export async function applyCompletedSemester(parsed: ParsedCompleted) {
           subjectId: subjectId(p.code),
           semesterId,
           batch: meta.batch,
+          branch: branchKey(profiles.get(p.studentId)?.branch) || null,
           status: "REGISTERED",
           submittedAt: new Date(),
         }));

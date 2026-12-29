@@ -1,4 +1,3 @@
-import * as crypto from "crypto";
 import * as ExcelJS from "exceljs";
 import prisma from "../utils/prisma.util";
 import {
@@ -6,6 +5,13 @@ import {
   deriveSemesterSuffix,
 } from "../utils/semester-subject.util";
 import { validateRegistrationSubjectIds } from "./registration-validation.service";
+import {
+  CatalogConflict,
+  catalogCode,
+  findCatalogConflicts,
+  saveToCatalog,
+} from "./catalog.service";
+import { branchKey } from "../utils/branch.util";
 
 export type SubjectImportRow = {
   branch: string;
@@ -199,38 +205,6 @@ function excelDate(value: unknown): Date {
   }
   const parsed = new Date(norm(value));
   return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-}
-
-function hash8(value: string): string {
-  return crypto.createHash("sha1").update(value).digest("hex").slice(0, 8);
-}
-
-function slug(value: unknown): string {
-  return norm(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-}
-
-export function internalSubjectCode(row: {
-  semesterId: string;
-  branch: string;
-  academicYear: string;
-  batch: string;
-  officialCode: string;
-  subjectName: string;
-}): string {
-  const base = [
-    "SEMREG",
-    row.semesterId,
-    row.branch,
-    row.academicYear,
-    row.batch,
-    slug(row.officialCode),
-    hash8(`${row.officialCode}|${row.subjectName}`),
-  ].join("-");
-  return base.slice(0, 180).toUpperCase();
 }
 
 function inferSubjectType(value: unknown): {
@@ -763,6 +737,20 @@ export async function upsertSemesterSubjectCatalog(opts: {
     }
     return true;
   });
+  errors.push(
+    ...(await findCatalogConflicts(
+      prisma,
+      validRows.map((row, index) => ({
+        row: index + 2,
+        code: row.officialCode,
+        name: row.subjectName,
+        credits: row.credits,
+        department: row.branch,
+        semester: canonicalSubjectSemester(row.academicYear, opts.semesterName),
+      })),
+      opts.semesterId,
+    )),
+  );
 
   if (opts.dryRun) {
     return {
@@ -818,37 +806,17 @@ export async function upsertSemesterSubjectCatalog(opts: {
 
   await prisma.$transaction(async (tx) => {
     for (const row of validRows) {
-      const code = internalSubjectCode({
-        semesterId: opts.semesterId,
-        branch: row.branch,
-        academicYear: row.academicYear,
-        batch: row.batch,
-        officialCode: row.officialCode,
-        subjectName: row.subjectName,
-      });
-      const subject = await tx.subject.upsert({
-        where: { code },
-        update: {
+      const subjectId = await saveToCatalog(
+        tx,
+        {
+          code: row.officialCode,
           name: row.subjectName,
           credits: row.credits,
           department: row.branch,
-          semester: canonicalSubjectSemester(
-            row.academicYear,
-            opts.semesterName,
-          ),
+          semester: canonicalSubjectSemester(row.academicYear, opts.semesterName),
         },
-        create: {
-          id: code,
-          code,
-          name: row.subjectName,
-          credits: row.credits,
-          department: row.branch,
-          semester: canonicalSubjectSemester(
-            row.academicYear,
-            opts.semesterName,
-          ),
-        },
-      });
+        opts.semesterId,
+      );
       subjectsUpserted++;
 
       const inferred = inferSubjectType(row.subjectType);
@@ -883,10 +851,11 @@ export async function upsertSemesterSubjectCatalog(opts: {
 
       await tx.branchAllocation.upsert({
         where: {
-          branch_subjectId_semesterId: {
+          branch_subjectId_semesterId_academicYear: {
             branch: row.branch,
-            subjectId: subject.id,
+            subjectId,
             semesterId: opts.semesterId,
+            academicYear: row.academicYear,
           },
         },
         update: {
@@ -907,7 +876,7 @@ export async function upsertSemesterSubjectCatalog(opts: {
           branch: row.branch,
           academicYear: row.academicYear,
           batch: row.batch,
-          subjectId: subject.id,
+          subjectId,
           semesterId: opts.semesterId,
           customCode: row.officialCode,
           customName: row.subjectName,
@@ -1156,6 +1125,7 @@ export async function importRegistrationRows(opts: {
           subjectId,
           semesterId: opts.semesterId,
           status: "REGISTERED",
+          branch: branchKey(row.branch) || null,
           batch: row.batch,
           submittedAt: row.submittedAt,
         })),
@@ -1914,7 +1884,7 @@ export function validateSemesterTemplate(
       });
     }
 
-    const key = `${subject.branch}|${subject.academicYear}|${subject.batch}|${subject.officialCode}|${normalizeLoose(subject.subjectName)}`;
+    const key = `${subject.branch}|${subject.academicYear}|${catalogCode(subject.officialCode)}`;
     if (seenSubjects.has(key)) {
       errors.push({
         sheet: TEMPLATE_SHEET_SUBJECTS,
@@ -2028,45 +1998,25 @@ export async function createSemesterFromTemplate(
 
       let subjectsAdded = 0;
       for (const row of subjects) {
-        const code = internalSubjectCode({
-          semesterId: created.id,
-          branch: row.branch,
-          academicYear: row.academicYear,
-          batch: row.batch,
-          officialCode: row.officialCode,
-          subjectName: row.subjectName,
-        });
-
-        const subject = await tx.subject.upsert({
-          where: { code },
-          update: {
+        const subjectId = await saveToCatalog(
+          tx,
+          {
+            code: row.officialCode,
             name: row.subjectName,
             credits: row.credits,
             department: row.branch,
-            semester: canonicalSubjectSemester(
-              row.academicYear,
-              catalogSemesterLabel,
-            ),
+            semester: canonicalSubjectSemester(row.academicYear, catalogSemesterLabel),
           },
-          create: {
-            id: code,
-            code,
-            name: row.subjectName,
-            credits: row.credits,
-            department: row.branch,
-            semester: canonicalSubjectSemester(
-              row.academicYear,
-              catalogSemesterLabel,
-            ),
-          },
-        });
+          created.id,
+        );
 
         await tx.branchAllocation.upsert({
           where: {
-            branch_subjectId_semesterId: {
+            branch_subjectId_semesterId_academicYear: {
               branch: row.branch,
-              subjectId: subject.id,
+              subjectId,
               semesterId: created.id,
+              academicYear: row.academicYear,
             },
           },
           update: {
@@ -2089,7 +2039,7 @@ export async function createSemesterFromTemplate(
             branch: row.branch,
             academicYear: row.academicYear,
             batch: row.batch,
-            subjectId: subject.id,
+            subjectId,
             semesterId: created.id,
             customCode: row.officialCode,
             customName: row.subjectName,

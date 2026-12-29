@@ -1,4 +1,5 @@
 import { Response, Request } from "express";
+import { offeredByOtherBranch } from "../services/catalog.service";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 import ExcelJS from "exceljs";
 import axios from "axios";
@@ -6,7 +7,7 @@ import prisma from "../utils/prisma.util";
 import { invalidateStudentAcademicCaches } from "../utils/student-cache.util";
 import { ErrorCode } from "../shared/error-codes";
 import { resolveHodBranch, sanitizeLog } from "@uniz/shared";
-import { branchKey, sameBranch } from "../utils/branch.util";
+import { branchKey, sameBranch, profileBranchSpellings } from "../utils/branch.util";
 import { canWriteAcademicRecords } from "../utils/academic-write-access";
 import {
   ATTENDANCE_TEMPLATE_HEADERS,
@@ -1615,13 +1616,18 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
         ],
       });
     }
-    if (deptValues.length === 1) {
-      where.department = { equals: deptValues[0], mode: "insensitive" };
-    } else if (deptValues.length > 1) {
+    if (deptValues.length) {
       and.push({
-        OR: deptValues.map((d) => ({
-          department: { equals: d, mode: "insensitive" },
-        })),
+        OR: [
+          ...deptValues.map((d) => ({
+            department: { equals: d, mode: "insensitive" },
+          })),
+          {
+            branchAllocations: {
+              some: { branch: { in: profileBranchSpellings(branchKey(deptRaw)) } },
+            },
+          },
+        ],
       });
     }
     if (semester && String(semester).toUpperCase() !== "ALL") {
@@ -1797,6 +1803,16 @@ export const addSubject = async (req: AuthenticatedRequest, res: Response) => {
   }
 
   try {
+    if (user.role === "hod") {
+      const current = await prisma.subject.findUnique({ where: { code } });
+      if (
+        current &&
+        (!sameBranch(current.department, resolveHodBranch(user)) ||
+          (await offeredByOtherBranch(prisma, current.id, resolveHodBranch(user))))
+      ) {
+        return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
+      }
+    }
     const subject = await prisma.subject.upsert({
       where: { code },
       update: { name, credits: Number(credits), department, semester },
@@ -1851,6 +1867,9 @@ export const updateSubject = async (
         message: "HODs can only manage subjects for their own department",
       });
     }
+    if (await offeredByOtherBranch(prisma, id as string, hodBranch)) {
+      return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
+    }
   }
 
   try {
@@ -1900,6 +1919,9 @@ export const deleteSubject = async (
           success: false,
           message: "HODs can only manage subjects for their own department",
         });
+      }
+      if (await offeredByOtherBranch(prisma, existing.id, resolveHodBranch(user))) {
+        return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
       }
     }
 

@@ -45,6 +45,14 @@ import {
 import { validateRegistrationSubjectIds } from "../services/registration-validation.service";
 import { uploadRejected } from "../utils/excel-strict-validation.util";
 import { canListRegistrations } from "../utils/registration-list-access";
+import {
+  CatalogConflict,
+  CatalogEntry,
+  catalogCode,
+  findCatalogConflicts,
+  registrationBranchWhere,
+  saveToCatalog,
+} from "../services/catalog.service";
 import { academicSemesterSortKey } from "../utils/semester-subject.util";
 
 /**
@@ -787,6 +795,15 @@ export const createSemester = async (
       });
     }
 
+    const conflicts = await findCatalogConflicts(
+      prisma,
+      semesterSubjectEntries(name, subjects),
+      id,
+    );
+    if (conflicts.length) {
+      return res.status(409).json({ error: conflicts[0].message });
+    }
+
     const semester = await prisma.academicSemester.create({
       data: {
         id,
@@ -836,10 +853,29 @@ export const createSemester = async (
 
     res.status(201).json({ success: true, semester, subjectsAdded: added });
   } catch (error: any) {
+    if (error instanceof CatalogConflict) {
+      return res.status(409).json({ error: error.message });
+    }
     console.error("Create Semester Error:", error);
     res.status(500).json({ error: "Failed to create semester" });
   }
 };
+
+/** The catalog rows a list of typed subjects would need. */
+function semesterSubjectEntries(label: string, subjects: any): CatalogEntry[] {
+  return (Array.isArray(subjects) ? subjects : [])
+    .map((s: any) => ({
+      code: String(s.code || "").trim().toUpperCase(),
+      name: String(s.name || "").trim(),
+      credits: Number(s.credits) || 0,
+      department: String(s.department || s.branch || "").trim().toUpperCase(),
+      semester: canonicalSubjectSemester(
+        String(s.academicYear || s.year || "E1").trim().toUpperCase(),
+        label,
+      ),
+    }))
+    .filter((s) => catalogCode(s.code) && s.name);
+}
 
 // Shared helper: upsert subjects into catalog + create per-semester allocations.
 async function persistSemesterSubjects(
@@ -875,30 +911,28 @@ async function persistSemesterSubjects(
         .trim()
         .toUpperCase() || null;
 
-    // Option B: upsert catalog entry; per-semester name/credits live on BranchAllocation.
-    // Existing catalog rows keep their global name/credits (historical stability).
-    await prisma.subject.upsert({
-      where: { code },
-      update: {
-        department: branch,
-        semester: canonicalSubjectSemester(academicYear, label),
-      },
-      create: {
-        id: code,
-        code,
-        name,
-        credits,
-        department: branch,
-        semester: canonicalSubjectSemester(academicYear, label),
-      },
-    });
+    // Per-semester name and credits live on the BranchAllocation.
+    const subjectId = await prisma.$transaction((tx) =>
+      saveToCatalog(
+        tx,
+        {
+          code,
+          name,
+          credits,
+          department: branch,
+          semester: canonicalSubjectSemester(academicYear, label),
+        },
+        semesterId,
+      ),
+    );
 
     await prisma.branchAllocation.upsert({
       where: {
-        branch_subjectId_semesterId: {
+        branch_subjectId_semesterId_academicYear: {
           branch,
-          subjectId: code,
+          subjectId,
           semesterId,
+          academicYear,
         },
       },
       update: {
@@ -914,7 +948,7 @@ async function persistSemesterSubjects(
       } as any,
       create: {
         branch,
-        subjectId: code,
+        subjectId,
         semesterId,
         academicYear,
         customName: name,
@@ -963,9 +997,21 @@ export const addSemesterSubjects = async (
       if (denied) return res.status(403).json({ error: denied });
     }
 
-    const added = await persistSemesterSubjects(id, semester.name, list || []);
+    const conflicts = await findCatalogConflicts(
+      prisma,
+      semesterSubjectEntries(semester.name, list),
+      id as string,
+    );
+    if (conflicts.length) {
+      return res.status(409).json({ error: conflicts[0].message });
+    }
+
+    const added = await persistSemesterSubjects(id as string, semester.name, list || []);
     res.json({ success: true, subjectsAdded: added });
   } catch (error: any) {
+    if (error instanceof CatalogConflict) {
+      return res.status(409).json({ error: error.message });
+    }
     console.error("Add Semester Subjects Error:", error);
     res.status(500).json({ error: "Failed to add subjects" });
   }
@@ -1071,6 +1117,26 @@ export const importSemesterFromTemplate = async (
       });
     }
 
+    const conflicts = await findCatalogConflicts(
+      prisma,
+      parsed.subjects.map((s) => ({
+        row: s.row,
+        code: s.officialCode,
+        name: s.subjectName,
+        credits: s.credits,
+        department: s.branch,
+        semester: canonicalSubjectSemester(s.academicYear, parsed.semester.id),
+      })),
+      parsed.semester.id,
+    );
+    errors.push(
+      ...conflicts.map((c) => ({
+        sheet: "Subjects",
+        row: c.row,
+        message: `Row ${c.row}: ${c.message}`,
+      })),
+    );
+
     const isDryRun = req.body?.dryRun === true || req.body?.dryRun === "true";
     const preview = semesterTemplatePreview(parsed, errors);
 
@@ -1087,6 +1153,9 @@ export const importSemesterFromTemplate = async (
     const result = await createSemesterFromTemplate(parsed);
     res.status(201).json({ success: true, ...result });
   } catch (error: any) {
+    if (error instanceof CatalogConflict) {
+      return res.status(409).json({ error: error.message });
+    }
     console.error("Semester template import failed:", error);
     if (error?.code === "P2002") {
       return res.status(409).json({
@@ -2281,6 +2350,7 @@ export const registerSubjects = async (
               subjectId: id,
               semesterId: sem.id,
               status: "REGISTERED",
+              branch: studentBranch,
               batch: studentBatch,
               submittedAt: new Date(),
             } as any,
@@ -2470,11 +2540,18 @@ export const getCurrentSubjects = async (
         subjectId: { in: registrations.map((r) => r.subjectId) },
       },
     });
+    const ownBranch = registrations.find((r) => r.branch)?.branch;
+    // Later entries win, so the student's own branch goes last.
     const allocBySubject = new Map(
-      regAllocations.map((allocation) => [
-        `${allocation.semesterId}:${allocation.subjectId}`,
-        allocation,
-      ]),
+      [...regAllocations]
+        .sort(
+          (a, b) =>
+            Number(sameBranch(a.branch, ownBranch)) - Number(sameBranch(b.branch, ownBranch)),
+        )
+        .map((allocation) => [
+          `${allocation.semesterId}:${allocation.subjectId}`,
+          allocation,
+        ]),
     );
 
     const semesterPayload = visibleSemesters.map((semester) => ({
@@ -2547,7 +2624,7 @@ export const exportAcademicData = async (
 
       const whereClause: any = {
         semesterId: semesterId as string,
-        subject: { department: branch ? (branch as string) : undefined },
+        ...(branch ? { OR: registrationBranchWhere(branch) } : {}),
       };
 
       if (batch && batch !== "all") {
@@ -2569,13 +2646,13 @@ export const exportAcademicData = async (
         },
       });
       const allocBySubjectBranch = new Map(
-        allocations.map((a) => [`${a.subjectId}:${a.branch.toUpperCase()}`, a]),
+        allocations.map((a) => [`${a.subjectId}:${branchKey(a.branch)}`, a]),
       );
 
       data.forEach((r: any) => {
         const alloc =
           allocBySubjectBranch.get(
-            `${r.subjectId}:${String(r.subject.department || branch || "").toUpperCase()}`,
+            `${r.subjectId}:${branchKey(r.branch || r.subject.department || branch)}`,
           ) || allocations.find((a) => a.subjectId === r.subjectId);
         worksheet.addRow({
           studentId: r.studentId,
@@ -2880,7 +2957,7 @@ export const getRegistrations = async (
       }
     }
     if (branchKey) {
-      where.subject = { department: branchKey };
+      where.OR = registrationBranchWhere(branchKey);
     }
 
     const batchKey =

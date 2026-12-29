@@ -122,7 +122,7 @@ export const downloadCompletedSemesterTemplate = async (
     let subjects: TemplateSubject[];
     if (allocations.length > 0) {
       subjects = allocations.map((a) => ({
-        branch: a.subject.department,
+        branch: a.branch,
         code: a.subject.code,
         name: a.subject.name,
         type: a.subjectType || "CORE",
@@ -268,7 +268,7 @@ export const importCompletedSemester = async (
       return res.json({ dryRun: true, ok: true, summary, errors: [], warnings: warnings.slice(0, 200) });
     }
 
-    const result = await applyCompletedSemester(parsed);
+    const result = await applyCompletedSemester(parsed, ctx.profiles);
     const students = new Set<string>([
       ...parsed.results.map((r) => r.studentId),
       ...parsed.attendance.map((r) => r.studentId),

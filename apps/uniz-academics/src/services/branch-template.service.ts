@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { branchKey } from "../utils/branch.util";
+import { catalogCode } from "./catalog.service";
 
 /**
  * The only workbook a HOD can upload. A hidden identity sheet ties it to one
@@ -198,7 +199,7 @@ export function validateBranchRows(rows: SheetRow[]): ParsedBranchSheet {
     }
 
     if (code) {
-      const key = `${academicYear}|${code}`;
+      const key = `${academicYear}|${catalogCode(code)}`;
       const earlier = seenCodes.get(key);
       if (earlier) fail(`Subject Code ${code} is already used for ${academicYear} on row ${earlier}.`);
       else seenCodes.set(key, row);
