@@ -21,6 +21,8 @@ import {
 import {
   canReadStaffBatches,
   staffChangeBlocked,
+  hodDepartmentChangeBlocked,
+  HOD_DEPARTMENT_LOCK_MESSAGE,
   webadminTargetBlocked,
 } from "../utils/staff-access";
 import {
@@ -1835,6 +1837,14 @@ export const updateFacultyProfile = async (
       return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN, message: blocked });
     }
 
+    if (hodDepartmentChangeBlocked(existingProfile, updates.department)) {
+      return res.status(400).json({
+        success: false,
+        code: ErrorCode.VALIDATION_ERROR,
+        message: HOD_DEPARTMENT_LOCK_MESSAGE,
+      });
+    }
+
     const targetUsername = (
       updates.username || existingProfile.username
     ).toLowerCase();
@@ -1941,6 +1951,18 @@ export const updateFacultyProfile = async (
   }
 };
 
+/**
+ * Delete the login and sign out its sessions. Runs before the profile is
+ * removed, so a failure leaves a staff row that can be deleted again.
+ */
+async function removeStaffLogin(username: string): Promise<void> {
+  const secret = (process.env.INTERNAL_SECRET || "uniz-core").trim();
+  await axios.delete(
+    `${AUTH_SERVICE_URL}/internal/user/${encodeURIComponent(username)}`,
+    { headers: { "x-internal-secret": secret }, timeout: 8000 },
+  );
+}
+
 export const deleteFacultyProfile = async (
   req: AuthenticatedRequest,
   res: Response,
@@ -1988,6 +2010,8 @@ export const deleteFacultyProfile = async (
     if (blocked) {
       return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN, message: blocked });
     }
+
+    await removeStaffLogin(target!.username);
 
     if (profileType === "FACULTY") {
       await prisma.facultyProfile.delete({
@@ -2337,6 +2361,16 @@ export const updateAdminProfile = async (
       const existingFaculty = await prisma.facultyProfile.findFirst({
         where: { username: { equals: user.username, mode: "insensitive" } },
       });
+      if (
+        existingFaculty &&
+        hodDepartmentChangeBlocked(existingFaculty, updates.department)
+      ) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCode.VALIDATION_ERROR,
+          message: HOD_DEPARTMENT_LOCK_MESSAGE,
+        });
+      }
       const plannedFaculty = await applyEmailAwarePatch(
         {
           id: existingFaculty?.id ?? "",
@@ -2636,6 +2670,15 @@ export const bulkUpdateFaculty = async (
         continue;
       }
 
+      if (hodDepartmentChangeBlocked(existing, upd.department)) {
+        results.push({
+          username: rawUsername,
+          status: "error",
+          reason: HOD_DEPARTMENT_LOCK_MESSAGE,
+        });
+        continue;
+      }
+
       // Explicitly map allowed fields to avoid Prisma errors with extra/invalid data
       const data: any = {};
       if (upd.name !== undefined) data.name = upd.name;
@@ -2763,9 +2806,9 @@ export const bulkDeleteFaculty = async (
     reason?: string;
   }> = [];
 
-  for (const raw of usernames) {
-    const username = String(raw || "").trim();
-    if (!username) continue;
+  const requested = usernames.map((raw) => String(raw || "").trim()).filter(Boolean);
+
+  for (const username of requested) {
 
     try {
       const existing = await prisma.facultyProfile.findFirst({
@@ -2785,6 +2828,7 @@ export const bulkDeleteFaculty = async (
         continue;
       }
 
+      await removeStaffLogin(existing.username);
       await prisma.facultyProfile.delete({ where: { id: existing.id } });
       results.push({ username, status: "deleted" });
     } catch (e: any) {

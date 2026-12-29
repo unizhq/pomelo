@@ -114,6 +114,19 @@ export const updateFaculty = async (req: any, res: Response) => {
         return res.status(403).json({ error: "Permission denied" });
       }
     }
+    // A HOD account stays with its department, whoever edits it.
+    if (
+      String(existing.role).toLowerCase() === "hod" &&
+      department &&
+      existing.department &&
+      !["GENERAL", "ALL"].includes(existing.department.toUpperCase()) &&
+      !sameBranch(existing.department, department)
+    ) {
+      return res.status(400).json({
+        error:
+          "A HOD account's department cannot be changed. Create a new HOD account for the other department.",
+      });
+    }
     // Editing your own entry must not change your role.
     if (
       role !== undefined &&

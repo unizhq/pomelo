@@ -30,7 +30,6 @@ import WebsiteUpdatesSection from "../Webadmin/WebsiteUpdatesSection";
 import PushNotificationSection from "../Webadmin/PushNotificationSection";
 import SecuritySection from "../Webadmin/SecuritySection";
 import CurriculumManager from "../Curriculum";
-import SemesterBuilder from "../Webadmin/SemesterBuilder";
 import { resolveAdminPortalRole } from "../../../utils/adminRole";
 import { parseJwt } from "../../../utils/security";
 
@@ -58,7 +57,6 @@ export default function DeanDashboard() {
             "attendance",
             "grades",
             "subjects",
-            "semester_registration",
             "semester_review",
             "faculty_mgmt",
             "system_logs",
@@ -95,7 +93,7 @@ export default function DeanDashboard() {
           items: [
             {
               id: "semester_review",
-              label: "Branch subjects",
+              label: "Semester registration",
               icon: CalendarClock,
             },
           ],
@@ -119,8 +117,7 @@ export default function DeanDashboard() {
         { id: "attendance", label: "Attendance Upload", icon: Layout },
         { id: "grades", label: "Grades Upload", icon: GraduationCap },
         { id: "subjects", label: "Manage Subjects", icon: BookOpen },
-        { id: "semester_registration", label: "Semester Registration", icon: CalendarClock },
-        { id: "semester_review", label: "Branch subjects", icon: CalendarClock },
+        { id: "semester_review", label: "Semester registration", icon: CalendarClock },
       ],
     },
     {
@@ -152,8 +149,6 @@ export default function DeanDashboard() {
         return <StudentBulkSection />;
       case "subjects":
         return <CurriculumManager />;
-      case "semester_registration":
-        return <SemesterBuilder />;
       case "semester_review":
         return <BranchSubjects role={role} />;
       case "attendance":

@@ -447,7 +447,7 @@ async function submissionBranches(semesterId: string): Promise<string[]> {
 }
 
 const IN_REVIEW_FLOW =
-  "This semester uses branch submissions. Use Branch subjects to review and publish it.";
+  "This semester uses branch submissions. Use Semester registration to review and publish it.";
 
 /**
  * Direct edits must not slip past a review: only webadmin may edit a branch
@@ -587,6 +587,12 @@ async function issueDirectPublishCode(
     return;
   }
 
+  // Direct publish must not skip the HOD, Dean and COE approvals.
+  if ((await submissionBranches(semesterId)).length) {
+    res.status(409).json({ error: IN_REVIEW_FLOW });
+    return;
+  }
+
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
   const redisKey = directPublishRedisKey(user.username, semesterId);
   await redis.set(redisKey, otp, "EX", 600);
@@ -708,11 +714,13 @@ export const confirmDirectPublish = async (
         .json({ error: "This semester registration is closed" });
     }
 
+    // A HOD may have uploaded after the code was sent.
+    if ((await submissionBranches(id as string)).length) {
+      await redis.del(redisKey);
+      return res.status(409).json({ error: IN_REVIEW_FLOW });
+    }
+
     await openSemesterRegistration(id, { force: true });
-    await prisma.branchSubmission.updateMany({
-      where: { semesterId: id as string },
-      data: { status: "PUBLISHED", publishedAt: new Date(), note: null },
-    });
     await redis.del(redisKey);
 
     await NOTIFY({
@@ -817,6 +825,12 @@ export const createSemester = async (
         target: "dean",
         title: "Action Required: Semester Review 🎓",
         body: `Hello {{name}}, Webadmin submitted "${name}" for review. Please verify subjects, electives and registration dates.`,
+      });
+    } else {
+      await NOTIFY({
+        target: "hod",
+        title: "Upload your branch subjects",
+        body: `Hello {{name}}, registration for ${name} has started. Open Semester registration, download the template and upload your subjects.`,
       });
     }
 

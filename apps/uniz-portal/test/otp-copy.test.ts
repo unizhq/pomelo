@@ -65,13 +65,10 @@ describe("password-reset OTP copy", () => {
   });
 });
 
-describe("direct publish verification", () => {
-  const modal = read("pages/admin/Webadmin/DirectPublishModal.tsx");
+describe("semester registration publishing", () => {
+  const manage = read("pages/admin/Webadmin/SemesterBuilder.tsx");
 
-  it("already sends the webadmin code by email", () => {
-    assert.match(modal, /registered\s+email/i);
-    assert.match(modal, /Code sent to/);
-    assert.equal(modal.toLowerCase().includes("push"), false);
-    assert.equal(modal.toLowerCase().includes("device"), false);
+  it("offers no second publish path outside the review flow", () => {
+    assert.doesNotMatch(manage, /Publish to Students|DirectPublish/);
   });
 });

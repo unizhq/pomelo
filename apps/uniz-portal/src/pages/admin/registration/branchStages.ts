@@ -24,8 +24,25 @@ export const REVIEW_STAGE: Record<string, string> = {
 };
 
 export const ROLE_META: Record<string, string> = {
-  hod: "Upload your branch's subjects for each semester, check them, then send them to the Dean.",
+  hod: "Open your branch, download the template, fill it, upload it, then send it to the Dean.",
   dean: "Check each branch's subjects, then send them to the COE.",
   coe: "Check each branch's subjects, then send them to webadmin.",
   webadmin: "Publish the branches the COE has cleared. Students get a push notification.",
+};
+
+/** The whole flow in order, shown at the top of the page to every role. */
+export const FLOW_STEPS = [
+  "Webadmin starts the semester",
+  "HOD uploads subjects",
+  "Dean checks",
+  "COE checks",
+  "Webadmin publishes",
+  "Students register",
+];
+
+export const ROLE_STEPS: Record<string, number[]> = {
+  webadmin: [0, 4],
+  hod: [1],
+  dean: [2],
+  coe: [3],
 };

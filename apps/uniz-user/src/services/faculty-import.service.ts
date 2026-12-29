@@ -7,6 +7,10 @@
  * rejected before any row is read.
  */
 import * as ExcelJS from "exceljs";
+import {
+  hodDepartmentChangeBlocked,
+  HOD_DEPARTMENT_LOCK_MESSAGE,
+} from "../utils/staff-access";
 
 export const FACULTY_TEMPLATE_ID = "UNIZ-FACULTY-IMPORT";
 export const FACULTY_TEMPLATE_VERSION = "1";
@@ -73,6 +77,7 @@ export type ExistingFaculty = {
   username: string;
   email: string;
   role: string;
+  department?: string;
 };
 
 export type FacultyValidationContext = {
@@ -315,6 +320,10 @@ export function validateFaculty(
       }
       if (r.email && r.email !== existing.email.toLowerCase()) {
         add(`"${r.username}" already exists with email ${existing.email}. Email changes are made on the Roles screen.`);
+        continue;
+      }
+      if (hodDepartmentChangeBlocked(existing, r.department)) {
+        add(`"${r.username}" is a HOD account in ${existing.department}. ${HOD_DEPARTMENT_LOCK_MESSAGE}`);
         continue;
       }
       plan.update.push(r);

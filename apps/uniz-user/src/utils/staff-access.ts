@@ -5,6 +5,7 @@ import {
   isWebadmin,
   resolveEffectiveRole,
   resolveHodBranch,
+  normalizeBranchCode,
 } from "@uniz/shared";
 
 export const DIRECTORY_ROLES = ["webadmin", "dean", "director"] as const;
@@ -54,8 +55,29 @@ const PROTECTED_STAFF_ROLES = ["webadmin", "dean", "director", "coe", "results_e
 const HOD_MANAGED_ROLES = ["teacher", "faculty"];
 
 function branchKey(department: string): string {
-  const upper = department.trim().toUpperCase();
-  return ({ CIVIL: "CE", MECH: "ME" } as Record<string, string>)[upper] || upper;
+  const compact = normalizeBranchCode(department)
+    .toUpperCase()
+    .replace(/[^A-Z0-9&]/g, "");
+  return (
+    ({ CIVIL: "CE", MECH: "ME", MEC: "ME", MECHANICAL: "ME", MET: "MME" } as Record<string, string>)[
+      compact
+    ] || compact
+  );
+}
+
+export const HOD_DEPARTMENT_LOCK_MESSAGE =
+  "A HOD account's department cannot be changed. Create a new HOD account for the other department.";
+
+/** A HOD account stays with its department. A placeholder department can still be set once. */
+export function hodDepartmentChangeBlocked(
+  current: { role?: string | null; department?: string | null },
+  nextDepartment: unknown,
+): boolean {
+  if (String(current.role || "").toLowerCase() !== "hod") return false;
+  if (nextDepartment === undefined || nextDepartment === null) return false;
+  const from = branchKey(String(current.department || ""));
+  if (!from || from === "GENERAL" || from === "ALL") return false;
+  return branchKey(String(nextDepartment)) !== from;
 }
 
 /**

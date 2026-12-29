@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Loader2, Plus, Send, Undo2, Upload } from "lucide-react";
+import {
+  BarChart3,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  Plus,
+  Send,
+  StopCircle,
+  Trash2,
+  Undo2,
+  Upload,
+} from "lucide-react";
 import { apiRequest, downloadFile } from "../../../api/apiClient";
-import { CREATE_SEMESTER } from "../../../api/endpoints";
+import { CREATE_SEMESTER, DELETE_SEMESTER, UPDATE_SEMESTER_STATUS } from "../../../api/endpoints";
+import RegistrationTracking from "../Webadmin/RegistrationTracking";
 import {
   BRANCH_FORWARD,
   BRANCH_PUBLISH,
@@ -28,7 +40,14 @@ import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/utils";
 import { toast } from "@/utils/toast-ref";
 import SubjectTable, { type SubjectLine } from "./SubjectTable";
-import { REVIEW_STAGE, ROLE_META, STATUS_LABEL, type Submission } from "./branchStages";
+import {
+  FLOW_STEPS,
+  REVIEW_STAGE,
+  ROLE_META,
+  ROLE_STEPS,
+  STATUS_LABEL,
+  type Submission,
+} from "./branchStages";
 
 type Semester = {
   id: string;
@@ -48,6 +67,7 @@ export default function BranchSubjects({ role }: { role: string }) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Target | null>(null);
   const [creating, setCreating] = useState(false);
+  const [tracking, setTracking] = useState<Semester | null>(null);
 
   const load = useCallback(async () => {
     const result = await apiRequest<Overview>(BRANCH_SUBMISSIONS);
@@ -88,21 +108,46 @@ export default function BranchSubjects({ role }: { role: string }) {
     return result.ok;
   };
 
+  const manage = async (url: string, method: "PATCH" | "DELETE", body: unknown, done: string) => {
+    setBusy(true);
+    const result = await apiRequest(url, { method, body: body ? JSON.stringify(body) : undefined });
+    setBusy(false);
+    if (!result.ok) toast.error(result.message);
+    else toast.success(done);
+    await load();
+  };
+
   const reviewStage = REVIEW_STAGE[role];
+
+  if (tracking) {
+    return <RegistrationTracking semester={tracking} onBack={() => setTracking(null)} />;
+  }
 
   return (
     <div className={adminPageWrapClass}>
       <PageHeader
-        title="Branch subjects"
+        title="Semester registration"
         meta={ROLE_META[role]}
         action={
           role === "webadmin" ? (
             <Button type="button" onClick={() => setCreating(true)}>
-              <Plus size={16} aria-hidden /> New semester
+              <Plus size={16} aria-hidden /> Start new semester
             </Button>
           ) : undefined
         }
       />
+
+      <ol className={cn(adminCardClass, "grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3")} aria-label="Registration steps">
+        {FLOW_STEPS.map((step, index) => {
+          const mine = ROLE_STEPS[role]?.includes(index);
+          return (
+            <li key={step} className={cn("text-dense", mine ? "font-semibold text-head" : "text-text-2")}>
+              {index + 1}. {step}
+              {mine ? " (your step)" : ""}
+            </li>
+          );
+        })}
+      </ol>
 
       {error ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-body text-error">
@@ -117,11 +162,11 @@ export default function BranchSubjects({ role }: { role: string }) {
         </p>
       ) : overview.semesters.length === 0 ? (
         <EmptyState
-          title="No semester is open for subjects"
+          title="No semester has been started"
           body={
             role === "webadmin"
-              ? "Create a semester, then ask the HODs to upload their subjects."
-              : "Webadmin creates the semester first. It will appear here."
+              ? "Press Start new semester. All HODs are then asked to upload their subjects."
+              : "Webadmin starts the semester first. It will appear here."
           }
         />
       ) : (
@@ -192,6 +237,47 @@ export default function BranchSubjects({ role }: { role: string }) {
                     );
                   })}
                 </ul>
+
+                {role === "webadmin" ? (
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                    {semester.status === "REGISTRATION_OPEN" || semester.status === "REGISTRATION_CLOSED" ? (
+                      <Button type="button" variant="outline" className="min-h-11" onClick={() => setTracking(semester)}>
+                        <BarChart3 size={16} aria-hidden /> See who registered
+                      </Button>
+                    ) : null}
+                    {semester.status === "REGISTRATION_OPEN" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={busy}
+                        onClick={() => {
+                          if (!window.confirm(`Close registration for "${semester.name}"? Students can no longer register.`)) return;
+                          manage(
+                            UPDATE_SEMESTER_STATUS(semester.id),
+                            "PATCH",
+                            { status: "REGISTRATION_CLOSED" },
+                            "Registration closed",
+                          );
+                        }}
+                      >
+                        <StopCircle size={16} aria-hidden /> Close registration
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="min-h-11"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm(`Delete "${semester.name}" and its registrations? This cannot be undone.`)) return;
+                        manage(DELETE_SEMESTER(semester.id), "DELETE", null, "Semester deleted");
+                      }}
+                    >
+                      <Trash2 size={16} aria-hidden /> Delete semester
+                    </Button>
+                  </div>
+                ) : null}
               </section>
             );
           })}
@@ -468,7 +554,7 @@ function NewSemesterDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       setError(result.message);
       return;
     }
-    toast.success("Semester created. HODs can now upload subjects.");
+    toast.success("Semester started. HODs can now upload their subjects.");
     onCreated();
   };
 
@@ -478,8 +564,8 @@ function NewSemesterDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="New semester"
-      description="Students see nothing until you publish."
+      title="Start new semester"
+      description="All HODs are asked to upload their subjects. Students see nothing until you publish."
     >
       <form onSubmit={submit} className="space-y-4">
         {SEMESTER_FIELDS.map((field) => (
@@ -502,7 +588,7 @@ function NewSemesterDialog({ onClose, onCreated }: { onClose: () => void; onCrea
         ) : null}
         <Button type="submit" className="min-h-11" disabled={saving}>
           {saving ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
-          Create semester
+          Start semester
         </Button>
       </form>
     </AdminDialog>

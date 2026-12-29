@@ -93,7 +93,17 @@ function step(action: SubmissionAction, role: string, current: SubmissionStatus 
 export const listSubmissions = handle(async (req, res) => {
   const branches = visibleBranches(req);
   const semesters = await prisma.academicSemester.findMany({
-    where: { status: { not: "REGISTRATION_CLOSED" } },
+    // Webadmin also keeps closed semesters here, to track who registered.
+    where:
+      roleOf(req) === "webadmin"
+        ? {
+            OR: [
+              { status: { not: "REGISTRATION_CLOSED" } },
+              { branchSubmissions: { some: {} } },
+              { registrations: { some: {} } },
+            ],
+          }
+        : { status: { not: "REGISTRATION_CLOSED" } },
     include: {
       branchSubmissions: true,
       branchAllocations: { select: { branch: true } },
