@@ -2806,9 +2806,9 @@ export const bulkDeleteFaculty = async (
     reason?: string;
   }> = [];
 
-  for (const raw of usernames) {
-    const username = String(raw || "").trim();
-    if (!username) continue;
+  const requested = usernames.map((raw) => String(raw || "").trim()).filter(Boolean);
+
+  for (const username of requested) {
 
     try {
       const existing = await prisma.facultyProfile.findFirst({
