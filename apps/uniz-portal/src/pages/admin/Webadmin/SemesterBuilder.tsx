@@ -1,12 +1,10 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
-  Plus,
   Trash2,
   BookOpen,
   StopCircle,
   BarChart3,
-  Rocket,
   FileSpreadsheet,
 } from "lucide-react";
 import { apiClient } from "../../../api/apiClient";
@@ -29,8 +27,6 @@ import {
 import RegistrationTracking from "./RegistrationTracking";
 import SemesterSubjectsManager from "./SemesterSubjectsManager";
 import SemesterSubjectImportDialog from "./SemesterSubjectImport";
-import SemesterTemplateImportDialog from "./SemesterTemplateImport";
-import DirectPublishModal from "./DirectPublishModal";
 
 const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   DRAFT: { label: "Draft", tone: "neutral" },
@@ -145,11 +141,9 @@ function groupSemesters(semesters: Semester[]): SemesterGroup[] {
 export default function SemesterBuilder() {
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [loading, setLoading] = useState(true);
-  const [templateOpen, setTemplateOpen] = useState(false);
   const [trackingSem, setTrackingSem] = useState<any | null>(null);
   const [manageSem, setManageSem] = useState<any | null>(null);
   const [importSem, setImportSem] = useState<any | null>(null);
-  const [publishSem, setPublishSem] = useState<any | null>(null);
 
   const fetchSemesters = async () => {
     setLoading(true);
@@ -215,14 +209,8 @@ export default function SemesterBuilder() {
   return (
     <div className={cn(adminPageWrapClass, "animate-in fade-in duration-500")}>
       <PageHeader
-        title="Semester registration"
-        meta="Semesters and their subjects. HODs upload and the Dean and COE review under Branch subjects."
-        action={
-          <Button type="button" onClick={() => setTemplateOpen(true)}>
-            <Plus size={16} />
-            Create semester
-          </Button>
-        }
+        title="Manage semesters"
+        meta="Close, delete and track semesters. Start and publish registration under Branch subjects."
       />
 
       {loading ? (
@@ -235,7 +223,7 @@ export default function SemesterBuilder() {
           ))}
         </div>
       ) : semesters.length === 0 ? (
-        <EmptyState onCreate={() => setTemplateOpen(true)} />
+        <EmptyState />
       ) : (
         <div className="space-y-10">
           {groupSemesters(semesters).map((group) => (
@@ -273,7 +261,6 @@ export default function SemesterBuilder() {
                       index={i}
                       onSetStatus={setStatus}
                       onRemove={remove}
-                      onPublish={() => setPublishSem(sem)}
                       onManage={() => setManageSem(sem)}
                       onImport={() => setImportSem(sem)}
                       onTrack={
@@ -286,45 +273,13 @@ export default function SemesterBuilder() {
                   ))}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-surface-2/40 px-5 py-4">
-                  <p className="text-sm text-text-2">
-                    Use the template to create the first semester for this
-                    batch.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="compact"
-                    onClick={() => setTemplateOpen(true)}
-                  >
-                    <Plus size={14} />
-                    Create semester
-                  </Button>
-                </div>
+                <p className="rounded-lg border border-dashed border-border bg-surface-2/40 px-5 py-4 text-sm text-text-2">
+                  No semesters for this batch.
+                </p>
               )}
             </section>
           ))}
         </div>
-      )}
-
-      <SemesterTemplateImportDialog
-        open={templateOpen}
-        onClose={() => setTemplateOpen(false)}
-        onCreated={() => {
-          setTemplateOpen(false);
-          fetchSemesters();
-        }}
-      />
-
-      {publishSem && (
-        <DirectPublishModal
-          semester={publishSem}
-          onClose={() => setPublishSem(null)}
-          onPublished={() => {
-            setPublishSem(null);
-            fetchSemesters();
-          }}
-        />
       )}
 
       <SemesterSubjectImportDialog
@@ -339,16 +294,11 @@ export default function SemesterBuilder() {
   );
 }
 
-function EmptyState({ onCreate }: { onCreate: () => void }) {
+function EmptyState() {
   return (
     <UiEmptyState
       title="No semesters yet"
-      body="Create your first registration cycle from the Excel template. Include the semester details, subjects, and elective groups in one workbook."
-      action={
-        <Button type="button" onClick={onCreate}>
-          <Plus size={16} /> Create semester
-        </Button>
-      }
+      body="Webadmin starts one with New semester under Branch subjects."
     />
   );
 }
@@ -358,7 +308,6 @@ function SemesterCard({
   index,
   onSetStatus,
   onRemove,
-  onPublish,
   onManage,
   onImport,
   onTrack,
@@ -367,13 +316,10 @@ function SemesterCard({
   index: number;
   onSetStatus: (id: string, status: string, label: string) => void;
   onRemove: (id: string, name: string) => void;
-  onPublish: () => void;
   onManage: () => void;
   onImport: () => void;
   onTrack?: () => void;
 }) {
-  const canPublishDirect =
-    sem.status !== "REGISTRATION_OPEN" && sem.status !== "REGISTRATION_CLOSED";
   const meta = STATUS_META[sem.status] || STATUS_META.DRAFT;
   const isCrossBatch = !sem.batch;
   const gradeCount = sem._count?.grades ?? 0;
@@ -475,14 +421,6 @@ function SemesterCard({
               onClick={onImport}
             />
           </>
-        )}
-        {canPublishDirect && (
-          <ActionBtn
-            tone={sem.status === "DRAFT" ? "ghost" : "primary"}
-            icon={<Rocket size={14} />}
-            label="Publish to Students"
-            onClick={onPublish}
-          />
         )}
         {sem.status === "REGISTRATION_OPEN" && (
           <>

@@ -185,7 +185,7 @@ export default function WebadminDashboard() {
           ? [
               {
                 id: "semester_registration",
-                label: "Semester Registration",
+                label: "Manage semesters",
                 icon: CalendarClock,
               },
               { id: "semester_review", label: "Branch subjects", icon: CalendarClock },

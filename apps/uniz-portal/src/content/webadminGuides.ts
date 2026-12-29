@@ -42,7 +42,7 @@ export const WEBADMIN_SCREEN_LABELS: Record<string, string> = {
   attendance: "Attendance Upload",
   grades: "Grades Upload",
   subjects: "Manage Subjects",
-  semester_registration: "Semester Registration",
+  semester_registration: "Manage semesters",
   completed_semester: "Completed Semesters",
   banners: "Home Banners",
   updates: "Campus Updates",

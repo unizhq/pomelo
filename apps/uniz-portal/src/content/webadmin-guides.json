@@ -84,7 +84,7 @@
       "summary": "The dark menu on the left is how you move.",
       "steps": [
         "After you sign in, you are on Overview.",
-        "The left menu has these words: Overview, Student Details, Student Bulk Ops, Attendance Upload, Grades Upload, Manage Subjects, Semester Registration, Home Banners, Campus Updates, Website Updates, Push Alerts, Faculty Management, System & Logs, Roles, Database, Security, and Help.",
+        "The left menu has these words: Overview, Student Details, Student Bulk Ops, Attendance Upload, Grades Upload, Manage Subjects, Manage semesters, Home Banners, Campus Updates, Website Updates, Push Alerts, Faculty Management, System & Logs, Roles, Database, Security, and Help.",
         "Press the name of the job you want. The page on the right changes.",
         "On a phone, press the menu icon at the top left. Then press the name.",
         "If the menu is only icons, press **Expand** at the bottom of the dark menu.",
@@ -561,29 +561,19 @@
       "id": "create-semester",
       "title": "Create a semester",
       "group": "semester",
-      "screens": ["semester_registration"],
-      "summary": "Build a semester, then save a draft or send it for review.",
+      "screens": ["semester_review"],
+      "summary": "Start a new semester so HODs can upload their subjects.",
       "steps": [
-        "Press **Semester Registration**.",
+        "Press **Branch subjects**.",
+        "Press **New semester**.",
+        "Fill the Semester name. Include SEM-1 or SEM-2.",
+        "Fill Registration opens and Registration closes.",
         "Press **Create semester**.",
-        "The steps at the top are Details, Subjects, Electives, and Review.",
-        "On Details, fill Semester Name, Academic Year, Batch, and Program.",
-        "Fill Opens and Closes for registration. Fill Starts and Ends for the semester dates.",
-        "Press **Continue**.",
-        "On Subjects, add the subjects students must have. You can press **Add custom subject** if the list does not have it.",
-        "Press **Continue**.",
-        "On Electives, press **Add group** if students must pick from a group.",
-        "Fill Elective Group Code and the picks.",
-        "Press **Continue**.",
-        "On Review, read the summary.",
-        "Press **Save draft** to keep working later.",
-        "To collect subjects from HODs, open **Branch subjects** and press **New semester** instead.",
-        "Press **Back** to change an earlier step. Press **Cancel** on the first step to close."
+        "Tell the HODs to upload their subjects. No message is sent to them."
       ],
       "wrong": [
-        "A saved draft shows the badge Draft.",
-        "HODs upload their own branch under **Branch subjects**. The Dean, then the COE, review it. You publish it there.",
-        "If the window will not close, press **Cancel** or the close control. A draft you already saved is still in the list."
+        "Students see nothing until you publish.",
+        "If the close time is before the open time, correct the dates and press **Create semester** again."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
     },
@@ -591,26 +581,18 @@
       "id": "open-registration",
       "title": "Open registration for students",
       "group": "semester",
-      "screens": ["semester_registration"],
-      "summary": "Let students register. A code is sent to your email first.",
+      "screens": ["semester_review"],
+      "summary": "Publish the branches the COE has cleared.",
       "steps": [
-        "Press **Semester Registration**.",
-        "Find the semester card. Read its badge. It may say Draft, Dean review, HOD review, Approved, Registration open, or Closed.",
-        "If HODs uploaded the subjects, open **Branch subjects** and press **Publish** instead. No code is needed there.",
-        "When you are allowed to open it, press **Publish to Students**.",
-        "The window title is Publish to students.",
-        "Press **Send verification code**.",
-        "Open the mail on your webadmin address. The page shows a masked email so you know where it went.",
-        "Type the code.",
-        "Press **Confirm and publish**.",
-        "The card should say Registration open.",
-        "When the window should shut, press **Close** on that card.",
-        "If the code expired, press **Resend code**."
+        "Press **Branch subjects**.",
+        "Find the semester and the branches marked Ready to publish.",
+        "Publish them. Students of those branches get a notification.",
+        "When the window should shut, open **Manage semesters** and press **Close** on the card."
       ],
       "wrong": [
-        "Publish to Students is hidden once registration is already open or already closed.",
-        "If the code does not arrive, wait one minute and press **Resend code**. Check the webadmin mailbox, not a personal mailbox.",
-        "To remove a semester you do not need, press **Delete** on the card. The browser asks Delete and the name, and says this is irreversible. Press **OK** only if you mean it."
+        "A branch can be published only after its HOD, the Dean and the COE have sent it on.",
+        "If the registration close time has passed, publishing is refused.",
+        "To remove a semester you do not need, open **Manage semesters** and press **Delete**. This cannot be undone."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
     },
@@ -621,7 +603,7 @@
       "screens": ["semester_registration"],
       "summary": "Counts of students who have registered, and who is still pending.",
       "steps": [
-        "Press **Semester Registration**.",
+        "Press **Manage semesters**.",
         "On the card, read Students registered.",
         "When the badge says Registration open or Closed, press **Track progress**.",
         "Read Eligible, Registered, and Pending.",

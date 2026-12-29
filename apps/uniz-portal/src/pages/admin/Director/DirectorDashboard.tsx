@@ -80,7 +80,7 @@ export default function DirectorDashboard() {
         { id: "attendance", label: "Attendance Upload", icon: Layout },
         { id: "grades", label: "Grades Upload", icon: GraduationCap },
         { id: "subjects", label: "Manage Subjects", icon: BookOpen },
-        { id: "semester_registration", label: "Semester Registration", icon: CalendarClock },
+        { id: "semester_registration", label: "Manage semesters", icon: CalendarClock },
       ],
     },
     {
