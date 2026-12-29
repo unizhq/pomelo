@@ -1,3 +1,4 @@
+import { facultyConflictMessage } from "../utils/faculty-conflict";
 import { Response } from "express";
 import axios from "axios";
 import { randomUUID } from "crypto";
@@ -233,6 +234,12 @@ export const importFacultyWorkbook = async (
     });
   } catch (error) {
     console.error("[faculty-import] import failed:", error);
+    if ((error as { code?: string }).code === "P2002") {
+      // Rows before this one are already saved, so say so.
+      return res.status(409).json({
+        message: `${facultyConflictMessage(error)} Some rows may be saved already. Preview the file again to check.`,
+      });
+    }
     return res.status(500).json({ message: "The import failed. Check the file and try again." });
   }
 };
