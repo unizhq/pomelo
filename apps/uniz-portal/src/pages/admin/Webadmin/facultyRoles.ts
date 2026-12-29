@@ -18,7 +18,7 @@ export const FACULTY_ROLES: FacultyRole[] = [
   {
     id: "hod",
     label: "HOD",
-    access: ["Student details in their branch", "Branch subjects for registration"],
+    access: ["Student details in their branch", "Semester registration for their branch"],
   },
   {
     id: "dean",

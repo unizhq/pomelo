@@ -209,8 +209,8 @@ export default function SemesterBuilder() {
   return (
     <div className={cn(adminPageWrapClass, "animate-in fade-in duration-500")}>
       <PageHeader
-        title="Manage semesters"
-        meta="Close, delete and track semesters. Start and publish registration under Branch subjects."
+        title="Semester registration"
+        meta="Close, delete and track semesters. Webadmin starts and publishes them."
       />
 
       {loading ? (
@@ -298,7 +298,7 @@ function EmptyState() {
   return (
     <UiEmptyState
       title="No semesters yet"
-      body="Webadmin starts one with New semester under Branch subjects."
+      body="Webadmin starts each semester."
     />
   );
 }

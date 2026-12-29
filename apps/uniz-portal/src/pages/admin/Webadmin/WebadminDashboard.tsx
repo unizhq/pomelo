@@ -21,7 +21,6 @@ import {
 import AdminShell from "@/components/admin/AdminShell";
 import { EmptyState } from "@/components/ui/empty-state";
 import CurriculumManager from "../Curriculum";
-import SemesterBuilder from "./SemesterBuilder";
 import SecuritySection from "./SecuritySection";
 import WebadminOverview from "./WebadminOverview";
 import { useIsAuth } from "../../../hooks/is_authenticated";
@@ -87,7 +86,6 @@ export default function WebadminDashboard() {
                   "attendance",
                   "grades",
                   "subjects",
-                  "semester_registration",
                   "semester_review",
                   "completed_semester",
                   "faculty_mgmt",
@@ -183,12 +181,7 @@ export default function WebadminDashboard() {
           : []),
         ...(role === "webadmin" || role === "coe"
           ? [
-              {
-                id: "semester_registration",
-                label: "Manage semesters",
-                icon: CalendarClock,
-              },
-              { id: "semester_review", label: "Branch subjects", icon: CalendarClock },
+              { id: "semester_review", label: "Semester registration", icon: CalendarClock },
               {
                 id: "completed_semester",
                 label: "Completed Semesters",
@@ -272,8 +265,6 @@ export default function WebadminDashboard() {
         return <SystemLogsSection />;
       case "subjects":
         return <CurriculumManager />;
-      case "semester_registration":
-        return <SemesterBuilder />;
       case "semester_review":
         return <BranchSubjects role={portalRole} />;
       case "completed_semester":

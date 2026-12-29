@@ -447,7 +447,7 @@ async function submissionBranches(semesterId: string): Promise<string[]> {
 }
 
 const IN_REVIEW_FLOW =
-  "This semester uses branch submissions. Use Branch subjects to review and publish it.";
+  "This semester uses branch submissions. Use Semester registration to review and publish it.";
 
 /**
  * Direct edits must not slip past a review: only webadmin may edit a branch
@@ -825,6 +825,12 @@ export const createSemester = async (
         target: "dean",
         title: "Action Required: Semester Review 🎓",
         body: `Hello {{name}}, Webadmin submitted "${name}" for review. Please verify subjects, electives and registration dates.`,
+      });
+    } else {
+      await NOTIFY({
+        target: "hod",
+        title: "Upload your branch subjects",
+        body: `Hello {{name}}, registration for ${name} has started. Open Semester registration, download the template and upload your subjects.`,
       });
     }
 

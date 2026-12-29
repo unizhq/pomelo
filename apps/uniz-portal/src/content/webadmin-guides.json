@@ -84,7 +84,7 @@
       "summary": "The dark menu on the left is how you move.",
       "steps": [
         "After you sign in, you are on Overview.",
-        "The left menu has these words: Overview, Student Details, Student Bulk Ops, Attendance Upload, Grades Upload, Manage Subjects, Manage semesters, Home Banners, Campus Updates, Website Updates, Push Alerts, Faculty Management, System & Logs, Roles, Database, Security, and Help.",
+        "The left menu has these words: Overview, Student Details, Student Bulk Ops, Attendance Upload, Grades Upload, Manage Subjects, Semester registration, Home Banners, Campus Updates, Website Updates, Push Alerts, Faculty Management, System & Logs, Roles, Database, Security, and Help.",
         "Press the name of the job you want. The page on the right changes.",
         "On a phone, press the menu icon at the top left. Then press the name.",
         "If the menu is only icons, press **Expand** at the bottom of the dark menu.",
@@ -564,16 +564,16 @@
       "screens": ["semester_review"],
       "summary": "Start a new semester so HODs can upload their subjects.",
       "steps": [
-        "Press **Branch subjects**.",
-        "Press **New semester**.",
+        "Press **Semester registration**.",
+        "Press **Start new semester**.",
         "Fill the Semester name. Include SEM-1 or SEM-2.",
         "Fill Registration opens and Registration closes.",
-        "Press **Create semester**.",
-        "Tell the HODs to upload their subjects. No message is sent to them."
+        "Press **Start semester**.",
+        "All HODs get a notification to upload their subjects."
       ],
       "wrong": [
         "Students see nothing until you publish.",
-        "If the close time is before the open time, correct the dates and press **Create semester** again."
+        "If the close time is before the open time, correct the dates and press **Start semester** again."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
     },
@@ -584,15 +584,15 @@
       "screens": ["semester_review"],
       "summary": "Publish the branches the COE has cleared.",
       "steps": [
-        "Press **Branch subjects**.",
+        "Press **Semester registration**.",
         "Find the semester and the branches marked Ready to publish.",
         "Publish them. Students of those branches get a notification.",
-        "When the window should shut, open **Manage semesters** and press **Close** on the card."
+        "When the window should shut, open **Semester registration** and press **Close registration** on the card."
       ],
       "wrong": [
         "A branch can be published only after its HOD, the Dean and the COE have sent it on.",
         "If the registration close time has passed, publishing is refused.",
-        "To remove a semester you do not need, open **Manage semesters** and press **Delete**. This cannot be undone."
+        "To remove a semester you do not need, open **Semester registration** and press **Delete semester**. This cannot be undone."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
     },
@@ -600,18 +600,17 @@
       "id": "track-registration",
       "title": "See who has registered",
       "group": "semester",
-      "screens": ["semester_registration"],
+      "screens": ["semester_review"],
       "summary": "Counts of students who have registered, and who is still pending.",
       "steps": [
-        "Press **Manage semesters**.",
-        "On the card, read Students registered.",
-        "When the badge says Registration open or Closed, press **Track progress**.",
+        "Press **Semester registration**.",
+        "Find the semester whose registration is open or closed.",
+        "Press **See who registered**.",
         "Read Eligible, Registered, and Pending.",
-        "Press **Back** to return to the semester list.",
-        "To change the subject list on a semester, press **Manage subjects** on the card."
+        "Press **Back** to return to the semester list."
       ],
       "wrong": [
-        "Track progress is not on a brand-new draft. Open or close registration first, or wait until the card offers the button.",
+        "See who registered appears only after registration has been published.",
         "Pending means they have not finished. It does not mean their account is broken."
       ],
       "call": "Call the Director's office on 08592-223133. If there is no answer, call the Administrative Officer on 08592-223121."
