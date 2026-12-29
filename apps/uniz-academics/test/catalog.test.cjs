@@ -3,6 +3,7 @@ const assert = require("node:assert");
 const {
   catalogCode,
   findCatalogConflicts,
+  pickAllocation,
   registrationBranchWhere,
 } = require("../dist/services/catalog.service");
 const { validateBranchRows } = require("../dist/services/branch-template.service");
@@ -64,4 +65,13 @@ test("a branch filter covers every spelling and older rows", () => {
     { branch: { in: ["AI/ML", "AIML"] } },
     { branch: null, subject: { department: { in: ["AI/ML", "AIML"] } } },
   ]);
+});
+
+test("an export row uses the offering of the student's branch and batch", () => {
+  const offering = (branch, batch) => ({ branch, batch, id: `${branch}-${batch}` });
+  const list = [offering("CSE", "O25"), offering("CSE", "O26"), offering("ECE", "O26")];
+  assert.equal(pickAllocation(list, { branch: "CSE", batch: "O25" }).id, "CSE-O25");
+  assert.equal(pickAllocation(list, { branch: "CSE", batch: "O26" }).id, "CSE-O26");
+  assert.equal(pickAllocation(list, { branch: "ECE", batch: "O25" }).id, "ECE-O26");
+  assert.equal(pickAllocation([], { branch: "CSE" }), undefined);
 });

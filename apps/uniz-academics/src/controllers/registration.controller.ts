@@ -50,6 +50,7 @@ import {
   CatalogEntry,
   catalogCode,
   findCatalogConflicts,
+  pickAllocation,
   registrationBranchWhere,
   saveToCatalog,
 } from "../services/catalog.service";
@@ -2359,13 +2360,12 @@ export const registerSubjects = async (
       );
     });
 
-    // 3. Update Student Academic Profile in uniz-user service
-    const firstSubject = await prisma.subject.findFirst({
-      where: { id: subjectIds[0] },
-    });
-
-    if (firstSubject) {
-      const match = firstSubject.semester.match(/(E[1-4])-(SEM-[1-2])/i);
+    // 3. Update Student Academic Profile in uniz-user service. The catalog row
+    // is shared by semesters, so it cannot say which one this is.
+    {
+      const match = canonicalSubjectSemester(studentYear, `${sem.name} ${sem.id}`).match(
+        /(E[1-4])-(SEM-[1-2])/i,
+      );
       if (match) {
         const academicYear = match[1];
         const academicSem = match[2];
@@ -2540,28 +2540,20 @@ export const getCurrentSubjects = async (
         subjectId: { in: registrations.map((r) => r.subjectId) },
       },
     });
-    const ownBranch = registrations.find((r) => r.branch)?.branch;
-    // Later entries win, so the student's own branch goes last.
-    const allocBySubject = new Map(
-      [...regAllocations]
-        .sort(
-          (a, b) =>
-            Number(sameBranch(a.branch, ownBranch)) - Number(sameBranch(b.branch, ownBranch)),
-        )
-        .map((allocation) => [
-          `${allocation.semesterId}:${allocation.subjectId}`,
-          allocation,
-        ]),
-    );
+    const offeringFor = (r: (typeof registrations)[number]) =>
+      pickAllocation(
+        regAllocations.filter(
+          (a) => a.semesterId === r.semesterId && a.subjectId === r.subjectId,
+        ),
+        r,
+      );
 
     const semesterPayload = visibleSemesters.map((semester) => ({
       ...semester,
       subjects: registrations
         .filter((registration) => registration.semesterId === semester.id)
         .map((registration) => {
-          const alloc = allocBySubject.get(
-            `${semester.id}:${registration.subjectId}`,
-          );
+          const alloc = offeringFor(registration);
           return {
             ...registration,
             subject: {
@@ -2641,19 +2633,16 @@ export const exportAcademicData = async (
         select: {
           subjectId: true,
           branch: true,
+          batch: true,
           customCode: true,
           customName: true,
         },
       });
-      const allocBySubjectBranch = new Map(
-        allocations.map((a) => [`${a.subjectId}:${branchKey(a.branch)}`, a]),
-      );
-
       data.forEach((r: any) => {
-        const alloc =
-          allocBySubjectBranch.get(
-            `${r.subjectId}:${branchKey(r.branch || r.subject.department || branch)}`,
-          ) || allocations.find((a) => a.subjectId === r.subjectId);
+        const alloc = pickAllocation(
+          allocations.filter((a) => a.subjectId === r.subjectId),
+          { branch: r.branch || r.subject.department || branch, batch: r.batch },
+        );
         worksheet.addRow({
           studentId: r.studentId,
           batch: (r as any).batch || "",
@@ -3369,26 +3358,24 @@ async function buildRegistrationPdfData(
     }
   >;
 
-  if (semesterAllocations) {
-    matchedAllocs = semesterAllocations.filter(
-      (a) =>
-        registered.some((r) => r.subjectId === a.subjectId) &&
-        (!branchKey || String(a.branch).toUpperCase() === branchKey),
-    );
-    allocBySubject = new Map(matchedAllocs.map((a) => [a.subjectId, a]));
-  } else {
-    const regAllocations = await prisma.branchAllocation.findMany({
+  const offered: AllocRow[] =
+    semesterAllocations ??
+    (await prisma.branchAllocation.findMany({
       where: {
         semesterId: sem.id,
         subjectId: { in: registered.map((r) => r.subjectId) },
-        ...(branchKey
-          ? { branch: { equals: branch, mode: "insensitive" } }
-          : {}),
       },
-    });
-    matchedAllocs = regAllocations;
-    allocBySubject = new Map(regAllocations.map((a) => [a.subjectId, a]));
-  }
+    }));
+  matchedAllocs = registered.flatMap((r) => {
+    const own = pickAllocation(
+      offered.filter(
+        (a) => a.subjectId === r.subjectId && (!branchKey || sameBranch(a.branch, branchKey)),
+      ),
+      { branch: branchKey, batch: r.batch || batch },
+    );
+    return own ? [own] : [];
+  });
+  allocBySubject = new Map(matchedAllocs.map((a) => [a.subjectId, a]));
 
   // Prefer registration allocation metadata when profile fields are missing,
   // and prefer allocation academic year for the slip (profile year can lag).

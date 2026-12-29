@@ -1,4 +1,4 @@
-import { branchKey, profileBranchSpellings } from "../utils/branch.util";
+import { branchKey, profileBranchSpellings, sameBranch } from "../utils/branch.util";
 
 /**
  * The subject catalog holds one row per official code. What changes from one
@@ -166,6 +166,24 @@ export async function offeredByOtherBranch(
     select: { id: true },
   });
   return Boolean(other);
+}
+
+/**
+ * A branch can offer one code to two years at once, so pick the offering that
+ * matches the student: branch first, then batch.
+ */
+export function pickAllocation<T extends { branch: string; batch?: string | null }>(
+  offerings: T[],
+  student: { branch?: unknown; batch?: string | null },
+): T | undefined {
+  const batch = String(student.batch || "").toUpperCase();
+  const score = (a: T) =>
+    (sameBranch(a.branch, student.branch) ? 2 : 0) +
+    (batch && String(a.batch || "").toUpperCase() === batch ? 1 : 0);
+  return offerings.reduce<T | undefined>(
+    (best, a) => (!best || score(a) > score(best) ? a : best),
+    undefined,
+  );
 }
 
 /**

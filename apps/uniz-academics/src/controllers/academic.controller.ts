@@ -55,8 +55,7 @@ import { processNextBatch } from "../services/upload.service";
 import { generateResultPdf, generateAttendancePdf } from "../utils/pdf.util";
 import {
   loadTemplateSubjectsFromSemester,
-  resolveAcademicSemesterId,
-} from "../utils/semester-subject.util";
+  resolveAcademicSemesterId, canonicalSubjectSemester } from "../utils/semester-subject.util";
 import {
   validateAttendanceUploadRows,
   validateGradesUploadRows,
@@ -1578,6 +1577,41 @@ export const publishAttendance = async (
   });
 };
 
+/** "E3-SEM-1" or "SEM-1" as a match on the semesters a subject was offered in. */
+function offeringFilter(label: string, department: string) {
+  const sem = label.match(/SEM-[12]/)?.[0];
+  if (!sem) return [];
+  const year = label.match(/E[1-4]/)?.[0];
+  return [
+    {
+      branchAllocations: {
+        some: {
+          semester: { id: { contains: sem, mode: "insensitive" as const } },
+          ...(year ? { academicYear: year } : {}),
+          ...(department
+            ? { branch: { in: profileBranchSpellings(branchKey(department)) } }
+            : {}),
+        },
+      },
+    },
+  ];
+}
+
+/** Every "E3-SEM-1" label each subject has been offered under. */
+async function loadOfferings(subjectIds: string[]): Promise<Map<string, string[]>> {
+  const allocations = await prisma.branchAllocation.findMany({
+    where: { subjectId: { in: subjectIds } },
+    select: { subjectId: true, academicYear: true, semesterId: true },
+  });
+  const labels = new Map<string, Set<string>>();
+  for (const a of allocations) {
+    const set = labels.get(a.subjectId) || new Set<string>();
+    set.add(canonicalSubjectSemester(a.academicYear || undefined, a.semesterId));
+    labels.set(a.subjectId, set);
+  }
+  return new Map([...labels].map(([id, set]) => [id, [...set]]));
+}
+
 export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
   const { page = 1, limit = 10, search, department, semester } = req.query;
   const p = Math.max(1, Number(page));
@@ -1639,6 +1673,8 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
           { semester: { equals: semRaw, mode: "insensitive" } },
           { semester: { endsWith: `-${semRaw}`, mode: "insensitive" } },
           { semester: { contains: semRaw, mode: "insensitive" } },
+          // A shared row keeps its first label; later offerings count too.
+          ...offeringFilter(semRaw, deptRaw),
         ],
       });
     }
@@ -1695,6 +1731,8 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
       subjects.map((s) => s.id),
     );
 
+    const offerings = await loadOfferings(subjects.map((s) => s.id));
+
     const enriched = subjects.map((s) => {
       const academicCode =
         academicCodes.get(s.id) ||
@@ -1703,6 +1741,7 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
       return {
         ...s,
         academicCode,
+        offerings: offerings.get(s.id) || [],
         // Prefer academic code for UI display; keep internal `code` for edits/joins.
         displayCode: academicCode || s.code,
       };
