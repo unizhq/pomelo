@@ -53,6 +53,7 @@ import {
 import {
   markSessionRevoked,
   startLoginSession,
+  LOGIN_SESSION_TTL_SECONDS,
 } from "../utils/session.util";
 import { loginResponsePayload } from "../utils/login-response.util";
 
@@ -762,7 +763,7 @@ export const changePassword = async (
       department: user.department,
       tokenVersion: nextVersion,
       iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
+      exp: Math.floor(Date.now() / 1000) + LOGIN_SESSION_TTL_SECONDS,
     });
 
     // Send password change notification email
@@ -1249,7 +1250,7 @@ export const deleteUserByUsername = async (req: Request, res: Response) => {
       where: { username: { equals: existing.username, mode: "insensitive" } },
     });
     // Every service checks the revocation list, so open sessions end on their
-    // next request instead of when the 7-day token expires.
+    // next request instead of when the token expires.
     const sessions = await prisma.authSession.findMany({
       where: { userId: existing.id, revokedAt: null },
       select: { jti: true, expiresAt: true },

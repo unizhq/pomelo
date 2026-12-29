@@ -9,8 +9,8 @@ import { prisma } from "./prisma";
 import { redis } from "./redis.util";
 import { signToken } from "./token.util";
 
-/** Matches the 7-day JWT lifetime in token.util. */
-export const LOGIN_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** Every sign-in lasts one day, then the person signs in again. */
+export const LOGIN_SESSION_TTL_SECONDS = 24 * 60 * 60;
 const TOUCH_INTERVAL_SECONDS = 5 * 60;
 
 export type SessionUser = {

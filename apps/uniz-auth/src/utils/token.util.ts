@@ -11,7 +11,7 @@ export const signToken = (payload: JwtPayload): string => {
   if (payload.exp) {
     return jwt.sign(payload, JWT_SECRET);
   }
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: "24h" });
 };
 
 export const verifyToken = (token: string): JwtPayload | null => {
