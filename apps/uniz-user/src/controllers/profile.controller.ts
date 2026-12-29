@@ -1,3 +1,4 @@
+import { facultyConflictMessage } from "../utils/faculty-conflict";
 import { ENGINEERING_BRANCHES } from "@uniz/shared";
 import { Request, Response } from "express";
 import { prisma } from "../utils/prisma";
@@ -1379,7 +1380,7 @@ export const createFacultyProfile = async (
     if (e.code === "P2002") {
       return res.status(409).json({
         code: ErrorCode.RESOURCE_ALREADY_EXISTS,
-        message: "This faculty profile already exists.",
+        message: facultyConflictMessage(e),
       });
     }
     return res.status(500).json({
@@ -2484,8 +2485,9 @@ export const updateAdminProfile = async (
       return res.status(400).json({
         success: false,
         code: ErrorCode.VALIDATION_ERROR,
-        message: "Email already in use by another account.",
-        details: "A record with this email already exists.",
+        message: String(e.meta?.target ?? "").includes("username")
+          ? facultyConflictMessage(e)
+          : "Email already in use by another account.",
       });
     }
 
@@ -2600,7 +2602,7 @@ export const bulkCreateFaculty = async (
       results.push({ username, status: "created" });
     } catch (e: any) {
       if (e.code === "P2002") {
-        results.push({ username, status: "skipped", reason: "Already exists" });
+        results.push({ username, status: "skipped", reason: facultyConflictMessage(e) });
       } else {
         results.push({ username, status: "error", reason: e.message });
       }
