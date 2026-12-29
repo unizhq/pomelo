@@ -134,6 +134,7 @@ test("a HOD account stays with its department", () => {
   assert.equal(hodDepartmentChangeBlocked(hod, "ece"), false);
   assert.equal(hodDepartmentChangeBlocked(hod, undefined), false);
   assert.equal(hodDepartmentChangeBlocked({ role: "hod", department: "MECH" }, "ME"), false);
+  assert.equal(hodDepartmentChangeBlocked({ role: "hod", department: "AI/ML" }, "AIML"), false);
   assert.equal(hodDepartmentChangeBlocked({ role: "hod", department: "GENERAL" }, "ECE"), false);
   assert.equal(hodDepartmentChangeBlocked({ role: "teacher", department: "ECE" }, "MECH"), false);
 });
