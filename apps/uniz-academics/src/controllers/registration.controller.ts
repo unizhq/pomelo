@@ -587,6 +587,12 @@ async function issueDirectPublishCode(
     return;
   }
 
+  // Direct publish must not skip the HOD, Dean and COE approvals.
+  if ((await submissionBranches(semesterId)).length) {
+    res.status(409).json({ error: IN_REVIEW_FLOW });
+    return;
+  }
+
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
   const redisKey = directPublishRedisKey(user.username, semesterId);
   await redis.set(redisKey, otp, "EX", 600);
@@ -708,11 +714,13 @@ export const confirmDirectPublish = async (
         .json({ error: "This semester registration is closed" });
     }
 
+    // A HOD may have uploaded after the code was sent.
+    if ((await submissionBranches(id as string)).length) {
+      await redis.del(redisKey);
+      return res.status(409).json({ error: IN_REVIEW_FLOW });
+    }
+
     await openSemesterRegistration(id, { force: true });
-    await prisma.branchSubmission.updateMany({
-      where: { semesterId: id as string },
-      data: { status: "PUBLISHED", publishedAt: new Date(), note: null },
-    });
     await redis.del(redisKey);
 
     await NOTIFY({
