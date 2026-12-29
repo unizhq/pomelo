@@ -21,6 +21,8 @@ import {
 import {
   canReadStaffBatches,
   staffChangeBlocked,
+  hodDepartmentChangeBlocked,
+  HOD_DEPARTMENT_LOCK_MESSAGE,
   webadminTargetBlocked,
 } from "../utils/staff-access";
 import {
@@ -1835,6 +1837,14 @@ export const updateFacultyProfile = async (
       return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN, message: blocked });
     }
 
+    if (hodDepartmentChangeBlocked(existingProfile, updates.department)) {
+      return res.status(400).json({
+        success: false,
+        code: ErrorCode.VALIDATION_ERROR,
+        message: HOD_DEPARTMENT_LOCK_MESSAGE,
+      });
+    }
+
     const targetUsername = (
       updates.username || existingProfile.username
     ).toLowerCase();
@@ -2337,6 +2347,16 @@ export const updateAdminProfile = async (
       const existingFaculty = await prisma.facultyProfile.findFirst({
         where: { username: { equals: user.username, mode: "insensitive" } },
       });
+      if (
+        existingFaculty &&
+        hodDepartmentChangeBlocked(existingFaculty, updates.department)
+      ) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCode.VALIDATION_ERROR,
+          message: HOD_DEPARTMENT_LOCK_MESSAGE,
+        });
+      }
       const plannedFaculty = await applyEmailAwarePatch(
         {
           id: existingFaculty?.id ?? "",
@@ -2633,6 +2653,15 @@ export const bulkUpdateFaculty = async (
       });
       if (blocked) {
         results.push({ username: rawUsername, status: "error", reason: blocked });
+        continue;
+      }
+
+      if (hodDepartmentChangeBlocked(existing, upd.department)) {
+        results.push({
+          username: rawUsername,
+          status: "error",
+          reason: HOD_DEPARTMENT_LOCK_MESSAGE,
+        });
         continue;
       }
 

@@ -42,6 +42,7 @@ type Props = {
   uploading: boolean;
   onPhoto: (e: React.ChangeEvent<HTMLInputElement>) => void;
   departments: string[];
+  departmentLocked?: boolean;
   deptRestrict?: string;
   webadmin: boolean;
 };
@@ -60,6 +61,7 @@ export default function FacultyFormDialog({
   uploading,
   onPhoto,
   departments,
+  departmentLocked,
   deptRestrict,
   webadmin,
 }: Props) {
@@ -182,6 +184,10 @@ export default function FacultyFormDialog({
                   <label className={fieldClass}>
                     <span className={adminLabelClass}>Department</span>
                     <select
+                      disabled={departmentLocked}
+                      aria-describedby={
+                        departmentLocked ? "department-locked" : undefined
+                      }
                       value={value.department}
                       onChange={(e) => set({ department: e.target.value })}
                       className={adminSelectClass}
@@ -192,6 +198,11 @@ export default function FacultyFormDialog({
                         </option>
                       ))}
                     </select>
+                    {departmentLocked ? (
+                      <span id="department-locked" className={adminModalDescClass}>
+                        A HOD account stays with its department.
+                      </span>
+                    ) : null}
                   </label>
                 ) : null}
                 <label className={fieldClass}>

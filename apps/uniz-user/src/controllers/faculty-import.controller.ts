@@ -115,7 +115,7 @@ async function prepare(req: AuthenticatedRequest): Promise<Prepared> {
   const [existingProfiles, emailOwners, students] = await Promise.all([
     prisma.facultyProfile.findMany({
       where: { username: { in: usernames } },
-      select: { username: true, email: true, role: true },
+      select: { username: true, email: true, role: true, department: true },
     }),
     prisma.facultyProfile.findMany({
       where: { email: { in: emails } },

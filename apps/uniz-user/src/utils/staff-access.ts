@@ -58,6 +58,21 @@ function branchKey(department: string): string {
   return ({ CIVIL: "CE", MECH: "ME" } as Record<string, string>)[upper] || upper;
 }
 
+export const HOD_DEPARTMENT_LOCK_MESSAGE =
+  "A HOD account's department cannot be changed. Create a new HOD account for the other department.";
+
+/** A HOD account stays with its department. A placeholder department can still be set once. */
+export function hodDepartmentChangeBlocked(
+  current: { role?: string | null; department?: string | null },
+  nextDepartment: unknown,
+): boolean {
+  if (String(current.role || "").toLowerCase() !== "hod") return false;
+  if (nextDepartment === undefined || nextDepartment === null) return false;
+  const from = branchKey(String(current.department || ""));
+  if (!from || from === "GENERAL" || from === "ALL") return false;
+  return branchKey(String(nextDepartment)) !== from;
+}
+
 /**
  * Why a staff create, edit or delete is refused, or null when it is allowed.
  * `target` is null for a new account.

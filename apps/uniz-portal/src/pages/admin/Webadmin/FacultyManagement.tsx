@@ -112,6 +112,7 @@ export default function FacultyManagement({
   const [loading, setLoading] = useState(!facultyState.fetched);
   const [showModal, setShowModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [lockedDepartment, setLockedDepartment] = useState(false);
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [search, setSearch] = useState("");
@@ -301,6 +302,12 @@ export default function FacultyManagement({
       contact: member.Contact || "",
       profileUrl: member.ProfileUrl || "",
     });
+    setLockedDepartment(
+      String(member.Role).toLowerCase() === "hod" &&
+        !["", "GENERAL", "ALL"].includes(
+          String(member.Department || "").toUpperCase(),
+        ),
+    );
     setEditMode(true);
     setShowModal(true);
   };
@@ -1012,6 +1019,7 @@ export default function FacultyManagement({
         uploading={isUploading}
         onPhoto={handleImageUpload}
         departments={DEPARTMENTS}
+        departmentLocked={editMode && lockedDepartment}
         deptRestrict={deptRestrict}
         webadmin={isWebadminRole()}
       />
