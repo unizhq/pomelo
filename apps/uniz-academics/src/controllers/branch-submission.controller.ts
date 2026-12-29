@@ -15,7 +15,15 @@ import {
   nextSubmissionStatus,
 } from "../utils/submission-workflow";
 import { buildBranchTemplate, parseBranchWorkbook } from "../services/branch-template.service";
-import { internalSubjectCode } from "../services/semester-registration-import.service";
+import {
+  CatalogConflict,
+  CatalogEntry,
+  catalogCode,
+  findCatalogConflicts,
+  registrationBranchWhere,
+  removeUnusedUploads,
+  saveToCatalog,
+} from "../services/catalog.service";
 import { postNotice, sendPush } from "../utils/notify.util";
 
 const REVIEWERS = ["dean", "coe", "webadmin"];
@@ -70,6 +78,9 @@ function handle(
     try {
       await work(req, res);
     } catch (error: any) {
+      if (error instanceof CatalogConflict) {
+        return res.status(409).json({ error: error.message });
+      }
       if (error instanceof Refusal) {
         return res.status(error.status).json({ error: error.message });
       }
@@ -200,6 +211,22 @@ export const uploadBranchSubjects = handle(async (req, res) => {
   }
 
   const parsed = await parseBranchWorkbook(file.buffer, { semesterId: semester.id, branch });
+  const semSuffix = `SEM-${`${semester.name} ${semester.id}`.match(/SEM[-\s]?([12])/i)?.[1] || "1"}`;
+  const entries: CatalogEntry[] = parsed.subjects.map((row) => ({
+    row: row.row,
+    code: row.code,
+    name: row.name,
+    credits: row.credits,
+    department: branch,
+    semester: `${row.academicYear}-${semSuffix}`,
+  }));
+  if (!parsed.errors.length) {
+    const conflicts = await findCatalogConflicts(prisma, entries, semester.id);
+    parsed.errors.push(
+      ...conflicts.map((c) => ({ row: c.row, message: `Row ${c.row}: ${c.message}` })),
+    );
+  }
+
   const dryRun = req.body?.dryRun === true || req.body?.dryRun === "true";
   if (dryRun || parsed.errors.length) {
     return res.status(!dryRun && parsed.errors.length ? 400 : 200).json({
@@ -213,7 +240,6 @@ export const uploadBranchSubjects = handle(async (req, res) => {
     });
   }
 
-  const semSuffix = `SEM-${`${semester.name} ${semester.id}`.match(/SEM[-\s]?([12])/i)?.[1] || "1"}`;
   const spellings = profileBranchSpellings(branch);
 
   await prisma.$transaction(
@@ -229,9 +255,14 @@ export const uploadBranchSubjects = handle(async (req, res) => {
         where: { semesterId: semester.id, branch: { in: spellings } },
         select: { subjectId: true, isApproved: true },
       });
+      // Another branch registering for a common subject must not block this one.
       const registered = live.length
         ? await tx.registration.count({
-            where: { semesterId: semester.id, subjectId: { in: live.map((a) => a.subjectId) } },
+            where: {
+              semesterId: semester.id,
+              subjectId: { in: live.map((a) => a.subjectId) },
+              OR: registrationBranchWhere(branch),
+            },
           })
         : 0;
       if (registered || (semester.status === "REGISTRATION_OPEN" && live.some((a) => a.isApproved))) {
@@ -258,33 +289,16 @@ export const uploadBranchSubjects = handle(async (req, res) => {
         });
       }
 
-      for (const row of parsed.subjects) {
+      const kept = new Set<string>();
+      for (const [index, row] of parsed.subjects.entries()) {
         const batch = semester.batch || batchFor(semester.academicYear || semester.name, row.academicYear);
-        const code = internalSubjectCode({
-          semesterId: semester.id,
-          branch,
-          academicYear: row.academicYear,
-          batch,
-          officialCode: row.code,
-          subjectName: row.name,
-        });
-        const catalog = {
-          name: row.name,
-          credits: row.credits,
-          department: branch,
-          semester: `${row.academicYear}-${semSuffix}`,
-        };
-        await tx.subject.upsert({
-          where: { code },
-          update: catalog,
-          create: { id: code, code, ...catalog },
-        });
-        const stored = await tx.subject.findUniqueOrThrow({ where: { code }, select: { id: true } });
+        const subjectId = await saveToCatalog(tx, entries[index], semester.id);
+        kept.add(subjectId);
         await tx.branchAllocation.create({
           data: {
             branch,
             semesterId: semester.id,
-            subjectId: stored.id,
+            subjectId,
             academicYear: row.academicYear,
             batch,
             customCode: row.code,
@@ -300,6 +314,11 @@ export const uploadBranchSubjects = handle(async (req, res) => {
           },
         });
       }
+
+      await removeUnusedUploads(
+        tx,
+        live.map((a) => a.subjectId).filter((id) => !kept.has(id)),
+      );
 
       await tx.branchSubmission.upsert({
         where: { semesterId_branch: { semesterId: semester.id, branch } },

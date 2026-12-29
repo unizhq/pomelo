@@ -1,5 +1,5 @@
 import { resolveHodBranch } from "@uniz/shared";
-import { branchKey } from "../utils/branch.util";
+import { branchKey, profileBranchSpellings } from "../utils/branch.util";
 import { Response } from "express";
 import prisma from "../utils/prisma.util";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
@@ -69,6 +69,22 @@ export const importSubjects = async (req: AuthenticatedRequest, res: Response) =
       ownDepartment,
     });
     const errors = [...parsed.errors, ...result.errors];
+    if (ownDepartment) {
+      const shared = await prisma.subject.findMany({
+        where: {
+          code: { in: codes },
+          branchAllocations: {
+            some: { branch: { notIn: profileBranchSpellings(ownDepartment) } },
+          },
+        },
+        select: { code: true },
+      });
+      errors.push(
+        ...shared.map((s) => ({
+          message: `Another branch also offers ${s.code}. Ask webadmin to change it.`,
+        })),
+      );
+    }
     const summary = { create: result.create, update: result.update, total: parsed.rows.length };
 
     if (errors.length) {

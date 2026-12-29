@@ -16,6 +16,7 @@ model Subject {
   credits           Float
   department        String
   semester          String
+  fromUpload        Boolean            @default(false) // created by a subject upload
   attendance        Attendance[]
   grades            Grade[]
   branchAllocations   BranchAllocation[]
@@ -192,7 +193,7 @@ model BranchAllocation {
   subject       Subject          @relation(fields: [subjectId], references: [id])
   semester      AcademicSemester @relation(fields: [semesterId], references: [id])
 
-  @@unique([branch, subjectId, semesterId])
+  @@unique([branch, subjectId, semesterId, academicYear])
   @@index([branch])
   @@index([semesterId])
   @@index([academicYear])
@@ -203,6 +204,7 @@ model Registration {
   id         String           @id @default(uuid()) @db.Uuid
   studentId  String
   batch      String?          @default("") // e.g. "O21"
+  branch     String? // the student's branch; subjects can be shared by branches
   subjectId  String
   semesterId String
   status     String           @default("REGISTERED") // "REGISTERED", "DROPPED"

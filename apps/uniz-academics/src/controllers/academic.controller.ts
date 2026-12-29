@@ -1,4 +1,5 @@
 import { Response, Request } from "express";
+import { offeredByOtherBranch } from "../services/catalog.service";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 import ExcelJS from "exceljs";
 import axios from "axios";
@@ -6,7 +7,7 @@ import prisma from "../utils/prisma.util";
 import { invalidateStudentAcademicCaches } from "../utils/student-cache.util";
 import { ErrorCode } from "../shared/error-codes";
 import { resolveHodBranch, sanitizeLog } from "@uniz/shared";
-import { branchKey, sameBranch } from "../utils/branch.util";
+import { branchKey, sameBranch, profileBranchSpellings } from "../utils/branch.util";
 import { canWriteAcademicRecords } from "../utils/academic-write-access";
 import {
   ATTENDANCE_TEMPLATE_HEADERS,
@@ -54,8 +55,7 @@ import { processNextBatch } from "../services/upload.service";
 import { generateResultPdf, generateAttendancePdf } from "../utils/pdf.util";
 import {
   loadTemplateSubjectsFromSemester,
-  resolveAcademicSemesterId,
-} from "../utils/semester-subject.util";
+  resolveAcademicSemesterId, canonicalSubjectSemester } from "../utils/semester-subject.util";
 import {
   validateAttendanceUploadRows,
   validateGradesUploadRows,
@@ -1577,6 +1577,41 @@ export const publishAttendance = async (
   });
 };
 
+/** "E3-SEM-1" or "SEM-1" as a match on the semesters a subject was offered in. */
+function offeringFilter(label: string, department: string) {
+  const sem = label.match(/SEM-[12]/)?.[0];
+  if (!sem) return [];
+  const year = label.match(/E[1-4]/)?.[0];
+  return [
+    {
+      branchAllocations: {
+        some: {
+          semester: { id: { contains: sem, mode: "insensitive" as const } },
+          ...(year ? { academicYear: year } : {}),
+          ...(department
+            ? { branch: { in: profileBranchSpellings(branchKey(department)) } }
+            : {}),
+        },
+      },
+    },
+  ];
+}
+
+/** Every "E3-SEM-1" label each subject has been offered under. */
+async function loadOfferings(subjectIds: string[]): Promise<Map<string, string[]>> {
+  const allocations = await prisma.branchAllocation.findMany({
+    where: { subjectId: { in: subjectIds } },
+    select: { subjectId: true, academicYear: true, semesterId: true },
+  });
+  const labels = new Map<string, Set<string>>();
+  for (const a of allocations) {
+    const set = labels.get(a.subjectId) || new Set<string>();
+    set.add(canonicalSubjectSemester(a.academicYear || undefined, a.semesterId));
+    labels.set(a.subjectId, set);
+  }
+  return new Map([...labels].map(([id, set]) => [id, [...set]]));
+}
+
 export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
   const { page = 1, limit = 10, search, department, semester } = req.query;
   const p = Math.max(1, Number(page));
@@ -1615,13 +1650,18 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
         ],
       });
     }
-    if (deptValues.length === 1) {
-      where.department = { equals: deptValues[0], mode: "insensitive" };
-    } else if (deptValues.length > 1) {
+    if (deptValues.length) {
       and.push({
-        OR: deptValues.map((d) => ({
-          department: { equals: d, mode: "insensitive" },
-        })),
+        OR: [
+          ...deptValues.map((d) => ({
+            department: { equals: d, mode: "insensitive" },
+          })),
+          {
+            branchAllocations: {
+              some: { branch: { in: profileBranchSpellings(branchKey(deptRaw)) } },
+            },
+          },
+        ],
       });
     }
     if (semester && String(semester).toUpperCase() !== "ALL") {
@@ -1633,6 +1673,8 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
           { semester: { equals: semRaw, mode: "insensitive" } },
           { semester: { endsWith: `-${semRaw}`, mode: "insensitive" } },
           { semester: { contains: semRaw, mode: "insensitive" } },
+          // A shared row keeps its first label; later offerings count too.
+          ...offeringFilter(semRaw, deptRaw),
         ],
       });
     }
@@ -1689,6 +1731,8 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
       subjects.map((s) => s.id),
     );
 
+    const offerings = await loadOfferings(subjects.map((s) => s.id));
+
     const enriched = subjects.map((s) => {
       const academicCode =
         academicCodes.get(s.id) ||
@@ -1697,6 +1741,7 @@ export const getSubjects = async (req: AuthenticatedRequest, res: Response) => {
       return {
         ...s,
         academicCode,
+        offerings: offerings.get(s.id) || [],
         // Prefer academic code for UI display; keep internal `code` for edits/joins.
         displayCode: academicCode || s.code,
       };
@@ -1797,6 +1842,16 @@ export const addSubject = async (req: AuthenticatedRequest, res: Response) => {
   }
 
   try {
+    if (user.role === "hod") {
+      const current = await prisma.subject.findUnique({ where: { code } });
+      if (
+        current &&
+        (!sameBranch(current.department, resolveHodBranch(user)) ||
+          (await offeredByOtherBranch(prisma, current.id, resolveHodBranch(user))))
+      ) {
+        return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
+      }
+    }
     const subject = await prisma.subject.upsert({
       where: { code },
       update: { name, credits: Number(credits), department, semester },
@@ -1851,6 +1906,9 @@ export const updateSubject = async (
         message: "HODs can only manage subjects for their own department",
       });
     }
+    if (await offeredByOtherBranch(prisma, id as string, hodBranch)) {
+      return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
+    }
   }
 
   try {
@@ -1900,6 +1958,9 @@ export const deleteSubject = async (
           success: false,
           message: "HODs can only manage subjects for their own department",
         });
+      }
+      if (await offeredByOtherBranch(prisma, existing.id, resolveHodBranch(user))) {
+        return res.status(403).json({ success: false, message: "Another branch also offers this subject. Ask webadmin to change it." });
       }
     }
 

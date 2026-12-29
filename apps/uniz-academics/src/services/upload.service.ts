@@ -1,6 +1,10 @@
 import { redis } from "../utils/redis.util";
 import prisma from "../utils/prisma.util";
-import { resolveAcademicSemesterId } from "../utils/semester-subject.util";
+import {
+  canonicalSubjectSemester,
+  resolveAcademicSemesterId,
+} from "../utils/semester-subject.util";
+import { pickAllocation } from "./catalog.service";
 import { mapGradeToPoint } from "../utils/helpers.util";
 import { buildSubjectSnapshot } from "../utils/subject-snapshot.util";
 import { invalidateStudentAcademicCaches } from "../utils/student-cache.util";
@@ -155,37 +159,65 @@ export async function processNextBatch() {
     return null;
   };
 
-  // Cache per-semester allocation overrides for snapshot labels
-  const allocationOverrideCache = new Map<
-    string,
-    { customName: string | null; customCode: string | null }
-  >();
+  // Offerings of a subject in a semester, cached for the run
+  const offeringCache = new Map<string, any[]>();
 
   const resolveAllocationOverrides = async (
     subjectId: string,
-    academicSemesterId?: string,
-  ): Promise<{ customName: string | null; customCode: string | null }> => {
+    academicSemesterId: string | undefined,
+    student: { studentId: string; batch: string },
+  ): Promise<{
+    customName: string | null;
+    customCode: string | null;
+    semesterLabel: string | null;
+  }> => {
+    const none = { customName: null, customCode: null, semesterLabel: null };
     const resolvedSemesterId = academicSemesterId
       ? await resolveSemesterIdMemo(academicSemesterId)
       : null;
     const semesterId = resolvedSemesterId || academicSemesterId;
-    if (!semesterId) {
-      return { customName: null, customCode: null };
-    }
+    if (!semesterId) return none;
+
     const key = `${subjectId}:${semesterId}`;
-    if (allocationOverrideCache.has(key)) {
-      return allocationOverrideCache.get(key)!;
+    let offerings = offeringCache.get(key);
+    if (!offerings) {
+      offerings = await prisma.branchAllocation.findMany({
+        where: { subjectId, semesterId },
+        select: {
+          branch: true,
+          batch: true,
+          academicYear: true,
+          customName: true,
+          customCode: true,
+        },
+      });
+      offeringCache.set(key, offerings);
     }
-    const alloc = await prisma.branchAllocation.findFirst({
-      where: { subjectId, semesterId },
-      select: { customName: true, customCode: true },
-    });
-    const overrides = {
-      customName: alloc?.customName?.trim() || null,
-      customCode: alloc?.customCode?.trim() || null,
+
+    // Branches or years can share the code, so the student's registration decides.
+    let branch: string | null = null;
+    if (offerings.length > 1) {
+      const registration = await prisma.registration.findUnique({
+        where: {
+          studentId_subjectId_semesterId: {
+            studentId: student.studentId,
+            subjectId,
+            semesterId,
+          },
+        },
+        select: { branch: true },
+      });
+      branch = registration?.branch ?? null;
+    }
+    const alloc = pickAllocation(offerings, { branch, batch: student.batch });
+    if (!alloc) return none;
+    return {
+      customName: alloc.customName?.trim() || null,
+      customCode: alloc.customCode?.trim() || null,
+      semesterLabel: alloc.academicYear
+        ? canonicalSubjectSemester(alloc.academicYear, semesterId)
+        : null,
     };
-    allocationOverrideCache.set(key, overrides);
-    return overrides;
   };
 
   const getVal = (row: any, keys: string[]) => {
@@ -212,18 +244,6 @@ export async function processNextBatch() {
     }
     console.log(`[Worker] No header matched for keys: ${keys.join(", ")}`); // Added log
     return "";
-  };
-
-  // Legacy wrapper — prefer resolveAllocationOverrides for both name and code.
-  const resolveAllocationCustomName = async (
-    subjectId: string,
-    academicSemesterId?: string,
-  ): Promise<string | null> => {
-    const overrides = await resolveAllocationOverrides(
-      subjectId,
-      academicSemesterId,
-    );
-    return overrides.customName;
   };
 
   if (processedInThisRun === 0) {
@@ -334,9 +354,17 @@ export async function processNextBatch() {
             );
             if (!subject) throw new Error(`Subject [${code}] not found`);
 
+            let finalBatch = batchCol;
+            if (!finalBatch && studentId) {
+              const prefix = studentId.substring(0, 3);
+              if (/^[A-Z]\d{2}$/.test(prefix)) finalBatch = prefix;
+            }
+            finalBatch = (finalBatch || "").toUpperCase();
+
             const overrides = await resolveAllocationOverrides(
               subject.id,
               academicSemesterId || undefined,
+              { studentId, batch: finalBatch },
             );
             const snapshot = buildSubjectSnapshot({
               code: subject.code,
@@ -347,14 +375,8 @@ export async function processNextBatch() {
               spreadsheetName: spreadsheetSubjectName,
             });
 
-            const targetSemester = semesterId || subject.semester || "SEM-1";
-
-            let finalBatch = batchCol;
-            if (!finalBatch && studentId) {
-              const prefix = studentId.substring(0, 3);
-              if (/^[A-Z]\d{2}$/.test(prefix)) finalBatch = prefix;
-            }
-            finalBatch = (finalBatch || "").toUpperCase();
+            const targetSemester =
+              semesterId || overrides.semesterLabel || subject.semester || "SEM-1";
 
             const existingGrade = await prisma.grade.findUnique({
               where: {
@@ -535,6 +557,7 @@ export async function processNextBatch() {
             const overrides = await resolveAllocationOverrides(
               subject.id,
               academicSemesterId || undefined,
+              { studentId, batch: finalBatch },
             );
             const snapshot = buildSubjectSnapshot({
               code: subject.code,
