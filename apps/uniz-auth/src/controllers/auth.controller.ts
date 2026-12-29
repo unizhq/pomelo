@@ -50,7 +50,10 @@ import {
   resolveDepartmentForLogin,
   resolveUsernameFromEmail,
 } from "../utils/department.util";
-import { startLoginSession } from "../utils/session.util";
+import {
+  markSessionRevoked,
+  startLoginSession,
+} from "../utils/session.util";
 import { loginResponsePayload } from "../utils/login-response.util";
 
 /** A dean or director may manage other accounts, never the webadmin's. */
@@ -1245,7 +1248,17 @@ export const deleteUserByUsername = async (req: Request, res: Response) => {
     await prisma.otpLog.deleteMany({
       where: { username: { equals: existing.username, mode: "insensitive" } },
     });
+    // Every service checks the revocation list, so open sessions end on their
+    // next request instead of when the 7-day token expires.
+    const sessions = await prisma.authSession.findMany({
+      where: { userId: existing.id, revokedAt: null },
+      select: { jti: true, expiresAt: true },
+    });
     await prisma.authCredential.delete({ where: { id: existing.id } });
+    await Promise.all(
+      sessions.map((s) => markSessionRevoked(s.jti, s.expiresAt)),
+    );
+    await redis.del(`user:status:${existing.id}`).catch(() => undefined);
 
     return res.json({
       success: true,

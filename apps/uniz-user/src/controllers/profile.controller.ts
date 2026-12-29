@@ -1951,6 +1951,18 @@ export const updateFacultyProfile = async (
   }
 };
 
+/**
+ * Delete the login and sign out its sessions. Runs before the profile is
+ * removed, so a failure leaves a staff row that can be deleted again.
+ */
+async function removeStaffLogin(username: string): Promise<void> {
+  const secret = (process.env.INTERNAL_SECRET || "uniz-core").trim();
+  await axios.delete(
+    `${AUTH_SERVICE_URL}/internal/user/${encodeURIComponent(username)}`,
+    { headers: { "x-internal-secret": secret }, timeout: 8000 },
+  );
+}
+
 export const deleteFacultyProfile = async (
   req: AuthenticatedRequest,
   res: Response,
@@ -1998,6 +2010,8 @@ export const deleteFacultyProfile = async (
     if (blocked) {
       return res.status(403).json({ code: ErrorCode.AUTH_FORBIDDEN, message: blocked });
     }
+
+    await removeStaffLogin(target!.username);
 
     if (profileType === "FACULTY") {
       await prisma.facultyProfile.delete({
@@ -2814,6 +2828,7 @@ export const bulkDeleteFaculty = async (
         continue;
       }
 
+      await removeStaffLogin(existing.username);
       await prisma.facultyProfile.delete({ where: { id: existing.id } });
       results.push({ username, status: "deleted" });
     } catch (e: any) {
