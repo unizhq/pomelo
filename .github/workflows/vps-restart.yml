@@ -1,0 +1,53 @@
+# Restarts one production service over SSH. Run it by hand only.
+# Uses the same secrets as vps-diagnose.yml.
+name: VPS restart
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to restart
+        required: true
+        type: choice
+        options:
+          - auth
+          - pgbouncer
+          - postgresql
+      confirm:
+        description: Type restart to confirm
+        required: true
+        type: string
+
+# Never restart in the middle of a deploy.
+concurrency:
+  group: vps-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  restart:
+    name: Restart ${{ inputs.target }}
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'restart'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/vps
+          if [ -n "$HOST_KEY" ]; then printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts; fi
+          chmod 600 ~/.ssh/vps
+      - name: Restart and verify
+        env:
+          VPS_HOST: ${{ secrets.VPS_IP }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          ssh -i ~/.ssh/vps -o StrictHostKeyChecking=accept-new -o BatchMode=yes "$VPS_USER@$VPS_HOST" "bash -s -- $TARGET" < scripts/ops/vps-restart.sh
