@@ -1,0 +1,35 @@
+# Read-only report of the production VPS over SSH. Run it by hand; it changes nothing.
+# Uses the deploy secrets VPS_IP, VPS_USER and VPS_SSH_KEY. Set VPS_HOST_KEY (a
+# known_hosts line) to pin the server's identity; without it the first key is trusted.
+name: VPS diagnostics
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    name: Read-only report
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/vps
+          if [ -n "$HOST_KEY" ]; then printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts; fi
+          chmod 600 ~/.ssh/vps
+      - name: Print report
+        env:
+          VPS_HOST: ${{ secrets.VPS_IP }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -i ~/.ssh/vps -o StrictHostKeyChecking=accept-new -o BatchMode=yes "$VPS_USER@$VPS_HOST" 'bash -s' < scripts/ops/vps-diagnose.sh
