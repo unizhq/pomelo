@@ -1,12 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { execFileSync } = require("node:child_process");
-const path = require("node:path");
 
-const script = path.join(__dirname, "vps-diagnose.sh");
-
+// Run one filter function from the script. The script is sourced by a fixed
+// relative path, so no file system path becomes part of the shell command.
 function filter(fn, input) {
-  return execFileSync("bash", ["-c", `source "$1"; ${fn}`, "bash", script], {
+  return execFileSync("bash", ["-c", `source ./vps-diagnose.sh; ${fn}`], {
+    cwd: __dirname,
     input,
     encoding: "utf8",
   });
