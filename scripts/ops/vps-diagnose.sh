@@ -49,6 +49,18 @@ main() {
   section "docker containers (database)"
   docker ps -a --format '{{.Names}}  {{.Status}}' 2>/dev/null | grep -iE 'postgres|bouncer' || echo "none"
 
+  section "database container history"
+  docker inspect -f 'restart policy: {{.HostConfig.RestartPolicy.Name}}
+restart count:  {{.RestartCount}}
+started at:     {{.State.StartedAt}}
+finished at:    {{.State.FinishedAt}}
+exit code:      {{.State.ExitCode}}
+killed for memory: {{.State.OOMKilled}}' uniz-postgres 2>/dev/null || echo "uniz-postgres not found"
+  echo "errors in its log, last 3 days:"
+  docker logs --since 72h uniz-postgres 2>&1 | count_errors
+  echo "recent reboots:"
+  last -x reboot 2>/dev/null | head -3 | awk '{print $5, $6, $7, $8}'
+
   section "listening database ports"
   ss -ltn 2>/dev/null | awk '$4 ~ /:(5432|5433|6432)$/ {print $4}' | mask_public_ips
 
