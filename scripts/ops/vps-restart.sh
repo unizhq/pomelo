@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restart one part of the login path on the VPS, then check that it recovered.
 # Sent to the VPS by .github/workflows/vps-restart.yml.
-# Usage: vps-restart.sh pgbouncer|postgresql|auth
+# Usage: vps-restart.sh pgbouncer|database|auth
 set -euo pipefail
 
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
@@ -12,17 +12,17 @@ case "${1:-}" in
     systemctl restart pgbouncer
     echo "pgbouncer: $(systemctl is-active pgbouncer)"
     ;;
-  postgresql)
-    # The umbrella unit restarts every installed cluster.
-    systemctl restart postgresql
-    echo "postgresql: $(systemctl is-active postgresql)"
+  database)
+    # The app database is the Docker container, not the host postgresql service.
+    docker restart uniz-postgres >/dev/null
+    echo "uniz-postgres: $(docker inspect -f '{{.State.Status}}' uniz-postgres)"
     ;;
   auth)
     kubectl rollout restart deployment/uniz-auth-service
     kubectl rollout status deployment/uniz-auth-service --timeout=180s
     ;;
   *)
-    echo "Usage: $0 pgbouncer|postgresql|auth" >&2
+    echo "Usage: $0 pgbouncer|database|auth" >&2
     exit 2
     ;;
 esac

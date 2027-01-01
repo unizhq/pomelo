@@ -1,4 +1,4 @@
-# Restarts one production service over SSH. Run it by hand only.
+# Restarts one production service or the database container over SSH. Run it by hand only.
 # Uses the same secrets as vps-diagnose.yml.
 name: VPS restart
 
@@ -15,7 +15,7 @@ on:
         options:
           - auth
           - pgbouncer
-          - postgresql
+          - database
       confirm:
         description: Type restart to confirm
         required: true
